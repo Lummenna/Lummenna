@@ -140,9 +140,12 @@ async function insertSignup(db, email, source) {
   const statement = db
     .prepare(
       "INSERT INTO waitlist_signup (email, consent, created_at, source) " +
-        "VALUES (?1, 1, ?2, ?3) ON CONFLICT(email) DO NOTHING"
+        "VALUES (?1, ?2, ?3, ?4) ON CONFLICT(email) DO NOTHING"
     )
-    .bind(email, Math.floor(Date.now() / 1000), source);
+    // Consent is bound rather than written as a literal in the SQL: the value a
+    // test asserts is then the value the code decided, instead of a `1` inside a
+    // query string that a future edit can silently break.
+    .bind(email, 1, Math.floor(Date.now() / 1000), source);
   const result = await statement.run();
   const changes = result?.meta?.changes ?? 0;
   return changes > 0 ? "inserted" : "duplicate";

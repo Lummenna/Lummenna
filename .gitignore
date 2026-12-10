@@ -83,5 +83,15 @@ Thumbs.db
 # Benchmark scratch fixtures
 benchmarks/**/.cache/
 
-# Release artifacts (published to PyPI; not stored in the repo)
-website/downloads/
+# Release artifacts. Only checksummed, site-referenced artifacts are tracked:
+# the rc1 wheel/sdist/Dockerfile and SHA256SUMS, which the download page links
+# to. Everything else in this directory stays ignored until it is checksummed
+# and advertised, so an unverified build can never be published by accident.
+# (Before 2026-12-10 the whole directory was ignored, which meant the live
+# download links depended on the deployer's local files rather than on the
+# repository — a fresh clone could not rebuild them.)
+website/downloads/*
+!website/downloads/lummenna-1.0.1rc1-py3-none-any.whl
+!website/downloads/lummenna-1.0.1rc1.tar.gz
+!website/downloads/lummenna-community-1.0.1rc1.Dockerfile
+!website/downloads/SHA256SUMS

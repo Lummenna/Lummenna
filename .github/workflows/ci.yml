@@ -153,6 +153,17 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev,langchain,mcp]"
 
+      - name: Test the Pages Function
+        # The waitlist endpoint (functions/api/waitlist.js) is the only
+        # application code on the public deployment, and it had no coverage
+        # until 2026-12-10: tests/test_website.py asserts the FORM, nothing
+        # asserted the HANDLER. Node's test runner covers the branches that
+        # decide whether a signup is stored, refused, or lost — normalisation,
+        # header-injection stripping, consent refusal, honeypot, duplicate,
+        # oversized body, missing D1 binding (503), write failure (500), and a
+        # mail failure that must not lose a committed row. No dependencies.
+        run: node --test tests/waitlist.test.mjs
+
       - name: Test with coverage
         # The MA-1 release gate (tests/test_scope_matrix.py, marker `ma1_gate`)
         # is NOT deselected here on purpose: it collects and reports as
