@@ -52,7 +52,9 @@
 
 **2.3 New honest-limitation rows** (add to the limitations register):
 - No agent-principal identity yet: today's API trust boundary is one shared `X-API-Key`; multi-agent authorization is roadmap (MA-1/MA-2).
-- MCP is stdio-only; no remote agent transport (MA-5 / Phase 4).
+- The MCP Streamable HTTP transport is reachable but unhardened: unauthenticated,
+  no per-session state, no `Origin` validation — so no supported remote-agent
+  transport yet (MA-5 / Phase 4). Loopback use is fine; LAN/WAN use is not.
 - Scope is implicit (which room you write to); no write-time scope binding, grants, or claim/lease semantics yet (MA-1/MA-3/MA-7).
 - Scope-ladder enforcement, typed single-writer records, contradiction policy: **roadmap**, not behavior.
 

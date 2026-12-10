@@ -56,7 +56,10 @@ What exists (all shipped in Community 1.0.1rc1 unless noted):
 binding (scope is implicit in which room you write to); no concurrent-write
 conflict semantics on shared loci; no claim/lease coordination; no grants;
 single-writer record typing absent; relevance routing is global (an agent cannot
-ask "what did runs like mine learn"); MCP is stdio-only (no remote agents).
+ask "what did runs like mine learn"); the MCP **Streamable HTTP transport is
+reachable but unhardened** — it is unauthenticated, has no per-session state and
+no `Origin` validation, so it is not a supported remote-agent path yet
+(ROADMAP Phase 4 / MA-5).
 
 **Gap that MA-S closes now:** an agent's *working context* (which session it is,
 what it concluded, what the last turns were) died with the process. MA-S makes it

@@ -106,12 +106,34 @@ This document tracks ongoing and future work for Lummenna.
 
 ### 4.1 Streamable HTTP transport for the MCP server
 
-**Not built today.** `lummenna/integrations/mcp_server.py` calls
-`mcp.run(transport="stdio")` and nothing else. A client must be able to spawn
-the process, so Lummenna's MCP surface is unavailable to remote hosts,
-containers, and browser-based clients. The documented workaround is the REST
-API (`INTEGRATIONS.md`, "Option B"), which is a different protocol with a
-different tool surface, not MCP.
+**Reachable today, not hardened.** `lummenna mcp --transport streamable-http`
+serves MCP over Streamable HTTP: `main()` (`lummenna/integrations/mcp_server.py`)
+validates the transport against `TRANSPORTS`, binds FastMCP's settings
+(`config.api_host` by default — loopback, never all-interfaces implicitly — and
+`api_port + 1`), prints the LAN-exposure notice on stderr, and delegates to the
+pinned SDK's `mcp.run(transport=...)`. So the earlier statement that the module
+"calls `mcp.run(transport='stdio')` and nothing else" was **stale**; the CLI and
+`docs.html` documented this transport while this section said it did not exist.
+Both are now reconciled to the statement above, and `docs.html`'s warning is
+accurate: the endpoint is **unauthenticated**, so it belongs on loopback or a
+trusted interface.
+
+What remains is hardening, not reachability. The gaps below are the whole of
+the remaining work, and each is stated with the code that currently lacks it:
+
+1. **Per-session state.** `_state()` still falls back to the module-level
+   `_module_state` singleton, which is correct for stdio (one client, one
+   process) and wrong for concurrent HTTP sessions: two sessions share one
+   state object.
+2. **No authentication and no fail-closed start.** Anything that can reach the
+   port may use the tool surface. stdio inherits the spawning process's trust
+   boundary; HTTP does not.
+3. **No `Origin` validation**, so DNS rebinding against a loopback-bound server
+   is unaddressed.
+4. **No tool/resource parity test** asserting the HTTP surface matches stdio.
+5. **No bounded lock contention** for concurrent tool calls against the
+   single-writer palace, so contention surfaces as whatever SQLite raises
+   rather than a clear, bounded error.
 
 Scope note: the target is **Streamable HTTP**, the transport introduced in MCP
 revision 2025-03-26. The MCP specification defines exactly two standard
