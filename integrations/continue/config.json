@@ -1,0 +1,12 @@
+{
+  "mcpServers": [
+    {
+      "name": "lummenna",
+      "command": "python",
+      "args": ["-m", "lummenna.integrations.mcp_server"],
+      "env": {
+        "LUMMENNA_DEVICE": "generic"
+      }
+    }
+  ]
+}

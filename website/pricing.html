@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Licensing | Lummenna</title>
+  <meta name="description" content="Compare Lummenna Community and Pro licensing. Community is AGPL-3.0-or-later; commercial terms and license-enforced enterprise controls are available from QuantumindSSI.">
+  <link rel="canonical" href="https://lummenna.com/pricing">
+  <link rel="icon" type="image/svg+xml" href="/assets/img/favicon.svg">
+  <link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+  <div class="site-backdrop" aria-hidden="true">
+    <video class="site-backdrop-media" width="1280" height="624" autoplay muted loop playsinline preload="metadata">
+      <source src="/assets/video/lummenna-bg.webm" type="video/webm" media="(prefers-reduced-motion: no-preference)">
+      <source src="/assets/video/lummenna-bg.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)">
+    </video>
+  </div>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <nav class="nav" aria-label="Primary navigation">
+    <div class="nav-inner">
+      <a class="nav-brand" href="/"><img src="/assets/img/favicon.svg" alt=""><span class="brand-copy"><strong class="wordmark">Lummenna</strong><small>Memory Palace</small></span></a>
+      <div class="nav-links"><a href="/">Home</a><a href="/features">Features</a><a href="/pricing" aria-current="page">Licensing</a><a href="/docs">Docs</a><a class="nav-cta" href="/community">Community</a></div>
+    </div>
+  </nav>
+
+  <main id="main-content" tabindex="-1">
+    <header class="page-hero">
+      <p class="eyebrow">Licensing / two clear paths</p>
+      <h1>Open by default. <em>Commercial when needed.</em></h1>
+      <p>The Community release candidate is available under AGPL-3.0-or-later. Commercial agreements cover closed-source use and the Pro capabilities enforced in the current code.</p>
+    </header>
+
+    <section>
+      <div class="wrap">
+        <div class="license-grid">
+          <article class="license-card">
+            <p class="tier-name">Community Edition</p>
+            <h2>No license fee</h2>
+            <p>The complete core framework under AGPL-3.0-or-later.</p>
+            <ul class="tier-list">
+              <li>Memory palace storage and provenance</li>
+              <li>Hybrid retrieval and context assembly</li>
+              <li>Three-layer memory lifecycle</li>
+              <li>CLI, MCP server, FastAPI, and local observatory</li>
+              <li>Optional LangChain and LangGraph adapters</li>
+              <li>Basic encrypted LAN P2P sharing</li>
+            </ul>
+            <a class="btn btn-paper" href="/community">Deploy Community</a>
+          </article>
+          <article class="license-card pro">
+            <p class="tier-name">Pro Edition</p>
+            <h2>Terms by agreement</h2>
+            <p>Commercial use without AGPL disclosure obligations, plus currently implemented and license-enforced controls.</p>
+            <ul class="tier-list">
+              <li>Compliance erasure and audit operations</li>
+              <li>SQLCipher or Fernet encryption at rest</li>
+              <li>Storage-layer multi-tenant isolation</li>
+              <li>Live P2P key rotation and persistent replay protection</li>
+              <li>Priority support and SLA options</li>
+              <li>Long-term support releases</li>
+            </ul>
+            <!--email_off--><a class="btn" href="mailto:license@lummenna.com?subject=Lummenna%20commercial%20license">Request a quote</a><!--/email_off-->
+          </article>
+        </div>
+
+        <figure class="pro-visual">
+          <img src="/assets/img/lummenna-pro-banner.png" width="895" height="387" loading="lazy" alt="Lummenna Pro brand artwork with the crystalline memory core and architectural palace lines">
+        </figure>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="section-heading"><p class="section-index">01 / Boundaries</p><div><h2>Present capability is not roadmap.</h2><p>Future enterprise work is explicitly excluded from current commercial grants until it is implemented and license-gated.</p></div></div>
+        <div class="table-wrap" role="region" aria-label="Scrollable edition comparison" tabindex="0">
+          <table>
+            <caption>Edition boundaries reflected by the current entitlement registry.</caption>
+            <thead><tr><th scope="col">Capability</th><th scope="col">Community</th><th scope="col">Pro</th><th scope="col">Current state</th></tr></thead>
+            <tbody>
+              <tr><td>Core memory, retrieval, lifecycle, API, dashboard</td><td><strong>Included</strong></td><td>Included</td><td>Implemented</td></tr>
+              <tr><td>Closed-source or hosted use without AGPL obligations</td><td>No</td><td><strong>Per agreement</strong></td><td>Commercial grant</td></tr>
+              <tr><td>Compliance erasure and custom PII governance</td><td>No</td><td><strong>Licensed</strong></td><td>Implemented and gated</td></tr>
+              <tr><td>Encryption at rest</td><td>No</td><td><strong>Licensed</strong></td><td>Implemented and gated</td></tr>
+              <tr><td>Non-default tenant isolation</td><td>No</td><td><strong>Licensed</strong></td><td>Implemented and gated</td></tr>
+              <tr><td>Advanced P2P key rotation and durable replay store</td><td>No</td><td><strong>Licensed</strong></td><td>Implemented and gated</td></tr>
+              <tr><td>SSO, scale-out HA, team analytics, PITR</td><td>No</td><td>Not included yet</td><td>Roadmap, not available</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap faq-stack">
+        <div class="section-heading"><p class="section-index">02 / Terms</p><div><h2>Questions before deployment.</h2></div></div>
+        <details class="faq"><summary>When is a commercial license needed?</summary><div class="faq-body">It is needed when you want closed-source or hosted use without meeting AGPL-3.0 obligations, when you need a Pro capability, or when your organization does not permit AGPL dependencies.</div></details>
+        <details class="faq"><summary>How is a license verified?</summary><div class="faq-body">A signed key is supplied through <code>LUMMENNA_LICENSE_KEY</code> and verified locally. Validation does not require a license-server request.</div></details>
+        <details class="faq"><summary>What are the current prices and limits?</summary><div class="faq-body">Price, term, seats, support response, and other commercial terms are specified in the signed order form. Contact <!--email_off--><a href="mailto:license@lummenna.com">license@lummenna.com</a><!--/email_off--> for a current quote.</div></details>
+        <details class="faq"><summary>Are roadmap capabilities included?</summary><div class="faq-body">No. Planned features are not current capabilities and are not part of a license grant until they ship and enter the enforceable feature registry.</div></details>
+        <details class="faq"><summary>Where are the controlling terms?</summary><div class="faq-body">A commercial license summary explaining the model is sent on request from <!--email_off--><a href="mailto:license@lummenna.com">license@lummenna.com</a><!--/email_off-->. A signed order form or master agreement contains the binding commercial terms.</div></details>
+      </div>
+    </section>
+
+    <section class="band"><div class="wrap band-inner"><div><p class="kicker">Commercial deployment</p><h2>Scope the license to the system you operate.</h2><p>Ask for current terms, feature entitlements, seats, support, and deployment scope in one written agreement.</p></div><div class="hero-actions"><!--email_off--><a class="btn btn-dark" href="mailto:license@lummenna.com?subject=Lummenna%20commercial%20license">Contact licensing</a><!--/email_off--></div></div></section>
+  </main>
+
+  <footer><div class="footer-inner"><div class="foot-grid"><div class="foot-brand"><a class="nav-brand" href="/"><img src="/assets/img/favicon.svg" alt=""><span class="brand-copy"><strong class="wordmark">Lummenna</strong><small>Memory Palace</small></span></a><p>Local-first memory and context infrastructure for AI agents.</p></div><nav class="foot-nav" aria-label="Product"><h2>Product</h2><a href="/features">Features</a><a href="/pricing">Licensing</a><a href="/docs">Docs</a><a href="/community">Community</a></nav><nav class="foot-nav" aria-label="Contact"><h2>Contact</h2><a href="/#download">Stable waitlist</a><!--email_off--><a href="mailto:support@lummenna.com">support@lummenna.com</a><a href="mailto:admin@lummenna.com">admin@lummenna.com</a><a href="mailto:engineering@lummenna.com">engineering@lummenna.com</a><a href="mailto:hello@lummenna.com">hello@lummenna.com</a><a href="mailto:license@lummenna.com">license@lummenna.com</a><!--/email_off--></nav></div><div class="legal">Copyright 2026 QuantumindSSI / Community Edition AGPL-3.0-or-later / Commercial licensing available</div></div></footer>
+</body>
+</html>

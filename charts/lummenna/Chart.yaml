@@ -1,0 +1,15 @@
+apiVersion: v2
+name: lummenna
+description: >-
+  Lummenna Memory API — local-first memory and context framework for AI agents.
+  Deploys as a SINGLE-REPLICA StatefulSet by design: storage is single-file
+  SQLite with one writer; Lummenna does not support horizontal scaling or HA.
+type: application
+version: 0.1.0
+appVersion: "1.0.1rc1"
+home: https://lummenna.com/community
+sources:
+  - https://lummenna.com/downloads/lummenna-1.0.1rc1.tar.gz
+maintainers:
+  - name: Lummenna Maintainers
+    url: https://lummenna.com
