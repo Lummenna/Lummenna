@@ -5,7 +5,6 @@ cycle that the agentic agent runs on every turn: empty inputs, budget pressure,
 tenant isolation, weight learning, and knowledge accounting.
 """
 
-import sqlite3
 
 import pytest
 
@@ -148,17 +147,23 @@ class TestFeedbackAndLearning:
         assert weights == DEFAULT_WEIGHTS
 
     def test_feedback_for_unknown_chunk_is_rejected(self, mem, conn):
-        """An unknown chunk is rejected before any feedback row is written.
+        """An unknown chunk is refused with the documented error, and writes nothing.
 
         With the tenant-scoped schema in force (migration 0002+), the write path
-        checks ownership first and raises ``FeedbackLogError`` rather than
-        reaching the ``feedback_log`` FK that would raise ``IntegrityError``.
-        Both are refusals; the asserted contract is "rejected", and the specific
-        error type is the current documented one.
+        checks chunk ownership before inserting, so ``FeedbackLogError`` is what a
+        caller sees rather than the ``feedback_log`` FK's ``IntegrityError``.
+
+        The error type is asserted exactly rather than as a union with the FK
+        error: accepting either would let the contract drift back to a raw FK
+        violation — or to a silently-skipped write — without this test noticing.
         """
         cm, _ = mem
-        with pytest.raises((sqlite3.IntegrityError, FeedbackLogError)):
+        with pytest.raises(FeedbackLogError):
             cm.log_explicit_feedback(999_999, True)
+
+        # The refusal happens before any write, so nothing was persisted.
+        count = conn.execute("SELECT COUNT(*) FROM feedback_log").fetchone()[0]
+        assert count == 0
 
     def test_duplicate_feedback_rows_are_allowed_history(self, mem, conn):
         cm, _ = mem

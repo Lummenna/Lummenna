@@ -177,6 +177,7 @@ testpaths = ["tests"]
 addopts = "-q --tb=short --strict-markers --continue-on-collection-errors"
 markers = [
     "allow_network: test needs a socket connection off the local machine; exempts it from the default-deny egress guard in tests/conftest.py",
+    "ma1_gate: failing-first MA-1 release gate (tests/test_scope_matrix.py, docs/design/ADR-0001-multi-agent-scope-ladder.md). Red/xfail until lummenna/scope.py and migration 0008 land; select it with `pytest -m ma1_gate`.",
 ]
 
 [tool.coverage.paths]

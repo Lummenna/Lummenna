@@ -294,7 +294,8 @@ single-node by design, because the store is single-writer SQLite; the Helm chart
 
 | Dimension | Status | Detail |
 |---|---|---|
-| **Tests** | 662 passing, 11 skipped | 78.7% coverage. |
+| **Tests** | 1190 passing, 11 skipped | CI gate at 50% coverage; see `pytest --cov` for the current figure. |
+| **MA-1 security gate** | xfail (contract written, implementation not landed) | `tests/test_scope_matrix.py` is the failing-first MA-1 release gate (29 tests, ADR-0001). It collects and reports as `xfail` until `lummenna/scope.py` and migration 0008 ship; run it with `pytest -m ma1_gate`. CI deselects it so shipped work stays green while the gate remains loud. |
 | **Storage** | Working | SQLite with WAL, FTS5, bi-temporal tracking, provenance chains. |
 | **Agent sessions** | Working | Durable, resumable per-agent working context (migration 0007): identity, ordered turn window referencing palace chunks, checkpointed state/summary/TFC, TTL retention swept by the sleep cycle, an idle-triggered autonomous checkpoint that writes bounded excerpts (never over an authored summary), and a semantic summary that ranks turns by embedding relevance. REST + MCP + CLI. |
 | **Retrieval** | Working | BM25 + dense + graph with RRF fusion. |
