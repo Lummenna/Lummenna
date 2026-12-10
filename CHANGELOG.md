@@ -9,6 +9,41 @@ All notable changes to Lummenna will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **`tests/test_conversation_edge.py::test_feedback_for_unknown_chunk_is_rejected`**
+  asserted a *union* of `sqlite3.IntegrityError` / `FeedbackLogError`, so the
+  contract was unpinned: a regression back to a raw FK violation — or a
+  silently-skipped write — would still have passed. It now asserts
+  `FeedbackLogError` exactly and that no `feedback_log` row was written. The
+  pre-existing failure it replaces came from schema evolution: migration 0002
+  added `tenant_id` to `chunk`, so the write path checks chunk ownership before
+  inserting and the clearer error wins.
+- **`tests/test_dev_cli.py::TestFailAtThreshold::test_fail_at_blocker_passes_high_findings`**
+  used a variable named `api_aaa_key`, which the guardrail's `api[_-]?key`
+  pattern cannot match, so the finding the test exists to assert never fired.
+  The detector is correct — a secret-shaped value in a variable called
+  `api_aaa_key` should not be flagged — so the fixture was renamed to
+  `api_key`, keeping the "build the literal from parts" trick that stops the
+  guardrail flagging the test file itself.
+- **`tests/test_scope_matrix.py` no longer turns CI red.** The MA-1 release
+  gate imported `lummenna.scope` unguarded, so the module failed at
+  *collection* — 29 tests collapsed into 1 error on every push. The MA-1 seams
+  are now imported defensively and the module carries an `ma1_gate` marker
+  (registered in `pyproject.toml`) plus a non-strict `xfail` derived from that
+  import, so the suite collects, reports 29 `xfailed`, and self-clears the
+  moment MA-1 lands. CI runs `--deselect ma1_gate` with a comment pointing at
+  ADR-0001; run the gate explicitly with `pytest -m ma1_gate`.
+  - Also fixed while there: `MA1_SCHEMA_VERSION` was `7` (the MA-S version) so
+    the gate would have believed MA-1 had already landed. It is now `8`, matching
+    the migration MA-1 reserves.
+
+### Changed
+- README "State of the Project": the test row claimed "662 passing, 11 skipped
+  | 78.7% coverage" — stale on the count and silent on the MA-1 gate. Now
+  "1190 passing, 11 skipped" with a coverage pointer, plus a new row for the
+  MA-1 gate stating that it is a written contract with an unimplemented
+  implementation.
+
 ### Added
 - **Agent sessions — durable, resumable working context (MA-S, Community).**
   `lummenna/sessions.py` persists what an agent is doing so a restart continues

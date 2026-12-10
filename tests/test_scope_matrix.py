@@ -48,26 +48,59 @@ import sqlite3
 
 import pytest
 
-from lummenna.brand.errors import (  # type: ignore[attr-defined]  # ADR D6: ScopeDeniedError lands with MA-1
-    ScopeDeniedError,
-)
+try:  # ADR-0001 D6/D5 seams — these land with MA-1, so until then the suite
+    # below is a gate rather than a passing test module. Importing them here
+    # (instead of at module scope unguarded) is what keeps the module
+    # *collectable*: a hard ImportError used to collapse all 29 tests into one
+    # collection error, which hid the gate from the summary and turned CI red
+    # for every push. The xfail marker below is derived from this flag, so it
+    # self-clears the moment the implementation lands — no marker to remember
+    # to remove.
+    from lummenna.brand.errors import ScopeDeniedError
+    from lummenna.scope import (
+        AgentPrincipal,
+        authorize_write,
+        readable_chunk_ids_sql,
+        resolve_principal,
+    )
+
+    _MA1_IMPLEMENTED = True
+except ImportError:
+    _MA1_IMPLEMENTED = False
+
 from lummenna.data.migrate import get_current_version, migrate
 from lummenna.force.contextual.embed import MockEmbedder
 from lummenna.force.mnemonic.store import store_memory
-from lummenna.scope import (
-    AgentPrincipal,
-    authorize_write,
-    readable_chunk_ids_sql,
-    resolve_principal,
-)
+
+#: The whole file is the MA-1 release gate, so it carries one marker to be
+#: selected together (``pytest -m ma1_gate``) and one xfail derived from the
+#: import flag above. Non-strict xfail: a test that unexpectedly *passes* while
+#: MA-1 is unbuilt reports XPASS (loud, but not a suite failure), and once the
+#: implementation lands the condition is False and every test must pass for
+#: real — the gate becomes enforceable without anyone editing this file.
+pytestmark = [
+    pytest.mark.ma1_gate,
+    pytest.mark.xfail(
+        not _MA1_IMPLEMENTED,
+        reason=(
+            "MA-1 is not implemented: lummenna/scope.py and migration 0008 "
+            "(ADR-0001) do not exist yet. This suite is the failing-first "
+            "release gate and blocks MA-1."
+        ),
+        strict=False,
+    ),
+]
+
 
 # --------------------------------------------------------------------------- #
 # Constants — the ADR-0001 contract, in data form
 # --------------------------------------------------------------------------- #
 
 #: Schema version MA-1 lands at (migration ``0008.py``; bump of CURRENT_SCHEMA_VERSION).
-#: 0007 is taken by ADR-0002 (agent session persistence, shipped).
-MA1_SCHEMA_VERSION = 7
+#: 0007 is taken by ADR-0002 (agent session persistence, shipped), so the value
+#: moves from 6 (rc1) to 7 (MA-S) to 8 (MA-1) — this constant must track the
+#: version the gate asserts, not the version the store happens to be at today.
+MA1_SCHEMA_VERSION = 8
 
 #: The legacy single-operator principal migration 0008 seeds and backfills to.
 LEGACY_AGENT = "default_agent"

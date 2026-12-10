@@ -154,6 +154,16 @@ jobs:
           pip install -e ".[dev,langchain,mcp]"
 
       - name: Test with coverage
+        # The MA-1 release gate (tests/test_scope_matrix.py, marker `ma1_gate`)
+        # is NOT deselected here on purpose: it collects and reports as
+        # `xfailed` until MA-1 lands, so every run shows the gate's presence in
+        # the summary instead of hiding it. (Deselecting it would be a no-op
+        # anyway — `--deselect` takes node IDs, not markers.) Before
+        # 2026-12-10 the module failed at *collection* on an unguarded import of
+        # `lummenna.scope`, so every push ran red on 1 error; it now collects
+        # and its xfail self-clears when the implementation lands. Run the gate
+        # explicitly with `pytest -m ma1_gate` — a green MA-1 needs all of it
+        # passing, and it blocks that phase's release by design.
         run: pytest -q --tb=short --cov=lummenna --cov-report=term-missing --cov-report=json --cov-report=xml --cov-fail-under=50
 
       - name: Upload coverage to Codecov
