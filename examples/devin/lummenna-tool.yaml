@@ -1,0 +1,38 @@
+name: lummenna_memory
+description: >
+  Search, store, and manage long-term memory in the Lummenna palace.
+  Use this when you need to recall prior decisions, persist new insights,
+  or assemble relevant context before writing code.
+parameters:
+  - name: action
+    type: string
+    enum: [search, store, assemble, turn, feedback, status]
+    required: true
+  - name: query
+    type: string
+    description: Search query or content to store (for search/store/assemble/turn)
+  - name: room
+    type: string
+    description: Room name (e.g., decisions, architecture, snippets)
+    default: conversations
+  - name: content
+    type: string
+    description: Content to store (for store action)
+  - name: user_msg
+    type: string
+    description: User message (for turn action)
+  - name: assistant_msg
+    type: string
+    description: Assistant message (for turn action)
+  - name: chunk_id
+    type: integer
+    description: Chunk ID for feedback
+  - name: was_useful
+    type: boolean
+    description: For feedback action
+endpoint:
+  type: http
+  base_url: http://host.docker.internal:8848
+  # If Lummenna runs inside Devin's environment, use localhost:8848 instead.
+  headers:
+    Content-Type: application/json
