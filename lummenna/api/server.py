@@ -37,7 +37,7 @@ import uuid
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
-from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -49,11 +49,28 @@ from slowapi.util import get_remote_address
 from lummenna import __version__
 from lummenna._init import initialize_palace
 from lummenna.audit import log_audit_event
+from lummenna.auth import (
+    KEY_PREFIX,
+    OidcProvider,
+    OidcValidator,
+    _principal_from_row,
+    auth_audit,
+    authenticate_key,
+    authorize,
+    ensure_principal,
+    issue_key,
+    revoke_key,
+    rotate_key,
+)
 from lummenna.brand.errors import (
+    AuthorizationError,
     LicenseError,
+    LicenseRequiredError,
+    ScopeDeniedError,
     SessionNotFoundError,
     SessionStateError,
     SessionValidationError,
+    SovereignViolationError,
     TenantQuotaError,
 )
 from lummenna.config import LummennaConfig
@@ -214,6 +231,142 @@ def _record_auth_failure(remote_addr: str) -> None:
 
 
 # ---------------------------------------------------------------------------
+# EP-P3 advanced auth (Pro): per-user keys, RBAC, OIDC bearer tokens
+# ---------------------------------------------------------------------------
+
+
+def _advanced_auth_available() -> bool:
+    """True when a Pro license entitles ``advanced_auth`` and its schema exists.
+
+    The license gate is the real code boundary (AGENTS.md Rule 2): without it,
+    no per-user credential path — issuance, authentication, or the RBAC check —
+    is reachable, and the node silently falls back to the shared-key behavior
+    it has shipped since 1.0.
+    """
+    config = _get_config()
+    try:
+        config.assert_licensed("advanced_auth")
+    except LicenseRequiredError:
+        return False
+    return _auth_schema_present()
+
+
+def _auth_schema_present() -> bool:
+    """True once migration 0009 has landed (``principal_key`` exists)."""
+    conn = _get_conn()
+    if conn is None:
+        return False
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='principal_key'"
+        ).fetchone()
+    except sqlite3.Error:  # pragma: no cover - defensive on a corrupt store
+        return False
+    return row is not None
+
+
+def _authenticate_principal_key(presented: str, tenant_id: str):
+    """Resolve an X-API-Key to a Pro principal; None if it is not one.
+
+    An unlicensed shared key, or a key whose hash does not verify, yields
+    ``None`` so the caller keeps its existing (single-key) behavior/response,
+    keeping Community byte-identical.
+    """
+    if not presented.startswith(KEY_PREFIX):
+        return None
+    conn = _get_conn()
+    if conn is None:
+        return None
+    return authenticate_key(conn, presented, tenant_id)
+
+
+def _authenticate_bearer(header: str, tenant_id: str):
+    """Validate an ``Authorization: Bearer <oidc-jwt>`` and map it to a principal.
+
+    The subject claim becomes the principal id, and the tenant resolves from the
+    configured claim (``tenant``/``org_id``) falling back to the request's
+    ``X-Tenant-ID``. Any invalid, expired, or foreign-issuer token denies.
+    """
+    parts = header.strip().split(None, 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer" or not parts[1].strip():
+        return None
+    validator = _oidc_validator()
+    if validator is None:
+        return None
+    identity = validator.identity(parts[1].strip())
+    if identity is None:
+        return None
+    principal_tenant = identity.tenant_claim or tenant_id
+    conn = _get_conn()
+    if conn is None:
+        return None
+    ensure_principal(conn, identity.subject, principal_tenant)
+    row = conn.execute(
+        "SELECT principal_id, tenant_id, role, agent_id FROM principal"
+        " WHERE principal_id = ? AND tenant_id = ?",
+        (identity.subject, principal_tenant),
+    ).fetchone()
+    if row is None:
+        return None
+    if identity.role_claim:
+        # Keep the stored role in step with the identity provider's group
+        # claim: JIT provisioning, not a second identity system.
+        conn.execute(
+            "UPDATE principal SET role = ? WHERE principal_id = ? AND tenant_id = ?",
+            (identity.role_claim, identity.subject, principal_tenant),
+        )
+        row = conn.execute(
+            "SELECT principal_id, tenant_id, role, agent_id FROM principal"
+            " WHERE principal_id = ? AND tenant_id = ?",
+            (identity.subject, principal_tenant),
+        ).fetchone()
+    return _principal_from_row(conn, row, 0)
+
+
+def _oidc_validator():
+    """Build the configured OIDC validator, or None if unconfigured/sovereign."""
+    issuer = _get_config().oidc_issuer
+    if not issuer:
+        return None
+    return OidcValidator(
+        OidcProvider(
+            issuer=issuer,
+            jwks_uri=_get_config().oidc_jwks_uri,
+            audience=_get_config().oidc_audience,
+        ),
+        _get_config(),
+    )
+
+
+def _require_permission(permission: str):
+    """FastAPI dependency enforcing one permission on the resolved principal.
+
+    Deny-by-default (EP-P3): without a resolved principal — i.e. a shared-key
+    caller, or a public request — there is no capability to check, so the
+    dependency raises 403. Operators on the shared key keep every capability
+    they have today because those routes are unchanged and ungated; this
+    dependency is attached only to the key-management routes.
+    """
+
+    def dependency(request: Request) -> None:
+        principal = getattr(request.state, "principal", None)
+        if principal is None:
+            raise HTTPException(
+                status_code=403,
+                detail="This operation requires an authenticated per-user principal",
+            )
+        conn = _get_conn()
+        if conn is None:
+            raise HTTPException(status_code=503, detail="Store is not initialised")
+        try:
+            authorize(conn, principal, permission)
+        except AuthorizationError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    return dependency
+
+
+# ---------------------------------------------------------------------------
 # Auth middleware
 # ---------------------------------------------------------------------------
 async def _auth_middleware(request: Request, call_next):
@@ -239,6 +392,9 @@ async def _auth_middleware(request: Request, call_next):
         request.headers.get("X-Tenant-ID") or request.query_params.get("tenant_id") or "default"
     )
     request.state.tenant_id = tenant_id
+    # EP-P3: the resolved principal for this request, or None when the caller
+    # authenticated with the shared key (which carries no per-user identity).
+    request.state.principal = None
 
     # Allow CORS preflight without authentication
     if request.method == "OPTIONS":
@@ -247,30 +403,81 @@ async def _auth_middleware(request: Request, call_next):
         return response
 
     remote_addr = get_remote_address(request)
+    is_public = request.url.path in public_paths
+    bearer = request.headers.get("Authorization")
+    presented_key = request.headers.get("X-API-Key")
 
-    if _config.api_key and request.url.path not in public_paths:
-        provided = request.headers.get("X-API-Key")
-        if not provided:
+    if not is_public and (_config.api_key or _advanced_auth_available()):
+        if not presented_key and not bearer:
             return JSONResponse(
                 status_code=401,
                 content={"detail": "Missing API key"},
                 headers={"X-Request-ID": request_id},
             )
-        if not _secrets.compare_digest(provided, _config.api_key):
-            if _check_brute_force(remote_addr):
+        # Per-user API keys (Pro: advanced_auth) take precedence over the
+        # shared key so a deployment on the Pro entitlement is auditable per
+        # principal rather than per shared secret.
+        if _advanced_auth_available() and presented_key:
+            principal = _authenticate_principal_key(presented_key, tenant_id)
+            if principal is not None:
+                request.state.principal = principal
+                _auth_failures.pop(remote_addr, None)
+                response = await call_next(request)
+                response.headers["X-Request-ID"] = request_id
+                return response
+        if _advanced_auth_available() and bearer:
+            try:
+                principal = _authenticate_bearer(bearer, tenant_id)
+            except SovereignViolationError as exc:
+                # OIDC is configured but the node refuses to make the network
+                # call (sovereign-first). That is a server configuration error,
+                # not a bad credential, so it must not read as 401.
                 return JSONResponse(
-                    status_code=429,
-                    content={"detail": "Too many failed authentication attempts"},
+                    status_code=503,
+                    content={"detail": str(exc)},
                     headers={"X-Request-ID": request_id},
                 )
-            _record_auth_failure(remote_addr)
+            if principal is None:
+                _record_auth_failure(remote_addr)
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "Invalid bearer token"},
+                    headers={"X-Request-ID": request_id},
+                )
+            request.state.principal = principal
+            response = await call_next(request)
+            response.headers["X-Request-ID"] = request_id
+            return response
+        if _config.api_key:
+            if not presented_key:
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "Missing API key"},
+                    headers={"X-Request-ID": request_id},
+                )
+            if not _secrets.compare_digest(presented_key, _config.api_key):
+                if _check_brute_force(remote_addr):
+                    return JSONResponse(
+                        status_code=429,
+                        content={"detail": "Too many failed authentication attempts"},
+                        headers={"X-Request-ID": request_id},
+                    )
+                _record_auth_failure(remote_addr)
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "Invalid API key"},
+                    headers={"X-Request-ID": request_id},
+                )
+            # Successful auth: reset failures
+            _auth_failures.pop(remote_addr, None)
+        elif not _advanced_auth_available():
+            # No shared key configured and no Pro entitlement: nothing can
+            # authenticate, so fail closed rather than serving open.
             return JSONResponse(
-                status_code=401,
-                content={"detail": "Invalid API key"},
+                status_code=503,
+                content={"detail": "No authentication is configured for this node"},
                 headers={"X-Request-ID": request_id},
             )
-        # Successful auth: reset failures
-        _auth_failures.pop(remote_addr, None)
 
     response = await call_next(request)
     response.headers["X-Request-ID"] = request_id
@@ -405,6 +612,11 @@ class StoreRequest(BaseModel):
         "user_input", pattern="^(user_input|agent_reasoning|consolidation|import|p2p_share)$"
     )
     tenant_id: str = Field("default", max_length=128)
+    # MA-1 (ADR-0001 D2): write-time scope binding. The agent id is resolved to
+    # a principal by the storage layer (never trusted verbatim), and visibility
+    # is authorized against the target room before the chunk is written.
+    agent_id: str | None = Field(None, max_length=128)
+    visibility: str = Field("agent_private", pattern="^(agent_private|room_shared|tenant_shared)$")
 
 
 class StoreResponse(BaseModel):
@@ -1052,9 +1264,16 @@ def search(request: Request, req: SearchRequest) -> SearchResponse:
     per-tenant TFC, so concurrent searches never share mutable state."""
     t0 = time.perf_counter()
     tenant_id = _resolve_tenant(request, req.tenant_id)
+    # MA-1 (ADR-0001 D5): resolve the reading principal and restrict results to
+    # its scope. The retrieval pipeline is unchanged; the predicate is applied
+    # to the returned chunk ids, so a chunk outside the caller's ladder is
+    # dropped exactly as a nonexistent one would be, rather than leaking.
     with pooled_conn() as conn:
         pipeline = _request_pipeline(conn, tenant_id)
         results = pipeline.execute(req.query, k=req.top_k, tenant_id=tenant_id)
+        permitted_ids = _permitted_chunk_ids(
+            request, conn, tenant_id, [rc.chunk_id for rc in results[: req.top_k]]
+        )
 
         serialised = [
             {
@@ -1067,6 +1286,7 @@ def search(request: Request, req: SearchRequest) -> SearchResponse:
                 "provenance_id": rc.provenance_id,
             }
             for rc in results[: req.top_k]
+            if _chunk_in_scope(rc.chunk_id, permitted_ids)
         ]
         latency_ms = (time.perf_counter() - t0) * 1000
         logger.info(
@@ -1079,7 +1299,7 @@ def search(request: Request, req: SearchRequest) -> SearchResponse:
         log_audit_event(
             conn=conn,
             event_type="api_request",
-            actor="anonymous",
+            actor=_actor_label(request),
             resource_type="query",
             resource_id=None,
             action="search",
@@ -1088,6 +1308,7 @@ def search(request: Request, req: SearchRequest) -> SearchResponse:
                     "query_prefix": req.query[:100],
                     "results": len(serialised),
                     "tenant_id": tenant_id,
+                    "agent_id": _resolve_request_agent(request, None),
                 }
             ),
             client_ip=get_remote_address(request),
@@ -1103,6 +1324,10 @@ def store(request: Request, req: StoreRequest) -> StoreResponse:
 
     config = _get_config()
     tenant_id = _resolve_tenant(request, req.tenant_id)
+    # MA-1 (ADR-0001 D1): resolve the caller's principal from X-Agent-ID
+    # (falling back to the authenticated principal's bound agent, then to the
+    # legacy sentinel) so every write is attributed to a real identity.
+    agent_id = _resolve_request_agent(request, req.agent_id)
     embedder = _state.get("embedder")
     # Inference before touching the pool: keeps the expensive CPU work off the
     # writer connection so its slot is held for the transaction only.
@@ -1119,25 +1344,114 @@ def store(request: Request, req: StoreRequest) -> StoreResponse:
                 embedding=embedding,
                 config=config,
                 tenant_id=tenant_id,
+                agent_id=agent_id,
+                visibility=req.visibility,
+                on_behalf_of=_actor_label(request),
             )
         except TenantQuotaError as exc:
             # 429, not 403: the tenant may retry once the operator raises the
             # quota or memories are forgotten. Rate-limit semantics, permanent
             # fix is administrative.
             raise HTTPException(status_code=429, detail=str(exc)) from exc
+        except ScopeDeniedError as exc:
+            # The scope ladder refused the write (ADR-0001 D6). Denials are
+            # auditable and carry no hint about whether the room exists.
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
         request_id = getattr(request.state, "request_id", "unknown")
+        principal = getattr(request.state, "principal", None)
         log_audit_event(
             conn=conn,
             event_type="memory_stored",
-            actor="anonymous",
+            actor=_actor_label(request),
             resource_type="chunk",
             resource_id=chunk_id,
             action="store",
-            metadata_json=json.dumps({"room": req.room, "tenant_id": tenant_id}),
+            metadata_json=json.dumps(
+                {"room": req.room, "tenant_id": tenant_id, "agent_id": agent_id}
+            ),
             client_ip=get_remote_address(request),
             request_id=request_id,
         )
+        if principal is not None:
+            auth_audit(
+                conn,
+                "memory_write_authorized",
+                principal.principal_id,
+                request=request,
+                detail="memory:write",
+            )
     return StoreResponse(chunk_id=chunk_id, room=req.room)
+
+
+def _resolve_request_agent(request: Request, requested_agent_id: str | None) -> str | None:
+    """Resolve the writing principal for a request (ADR-0001 D1).
+
+    Precedence: explicit ``agent_id`` in the body, the ``X-Agent-ID`` header,
+    then the authenticated Pro principal's bound agent id, then None (which the
+    storage layer resolves to the legacy `default_agent` sentinel).
+    """
+    if requested_agent_id:
+        return requested_agent_id
+    header_agent = request.headers.get("X-Agent-ID")
+    if header_agent:
+        return header_agent
+    principal = getattr(request.state, "principal", None)
+    return getattr(principal, "agent_id", None)
+
+
+def _actor_label(request: Request) -> str:
+    """A stable actor string for audit rows: principal id if authenticated."""
+    principal = getattr(request.state, "principal", None)
+    if principal is not None:
+        return str(principal.principal_id)
+    return "anonymous"
+
+
+#: Sentinel meaning "this store predates migration 0008, so MA-1 scope does not
+#: apply and every chunk is visible to every caller" (1.0.1rc1 behaviour).
+_NO_SCOPE = None
+
+
+def _permitted_chunk_ids(
+    request: Request, conn: sqlite3.Connection, tenant_id: str, chunk_ids
+) -> set[int] | None:
+    """Return which of ``chunk_ids`` the request's principal may read.
+
+    Returns ``None`` when the store has not walked migration 0008: pre-MA-1
+    palaces keep 1.0.1rc1 visibility by design (ADR-0001 backfill contract).
+
+    The check is *targeted* rather than materialising the whole readable set: a
+    search returns at most ``top_k`` rows, so asking SQLite which of those are
+    in scope is O(top_k) instead of a full scan of every chunk the principal can
+    read. On a large palace that is the difference between a constant and the
+    corpus size on the request path.
+    """
+    from lummenna.scope import readable_chunk_ids_sql, resolve_principal, scope_schema_present
+
+    candidates = [int(cid) for cid in chunk_ids]
+    if not candidates:
+        return set()
+    if not scope_schema_present(conn):
+        return _NO_SCOPE
+    agent_id = _resolve_request_agent(request, None)
+    principal = resolve_principal(conn, agent_id, tenant_id)
+    predicate = readable_chunk_ids_sql(principal)
+    placeholders = ", ".join("?" for _ in candidates)
+    rows = conn.execute(  # noqa: guardrail  # nosec B608
+        f"SELECT chunk_id FROM chunk WHERE chunk_id IN ({placeholders}) AND {predicate}",  # noqa: guardrail  # nosec B608 — predicate first-party; candidates bound
+        tuple(candidates),
+    ).fetchall()
+    return {int(row[0]) for row in rows}
+
+
+def _chunk_in_scope(chunk_id: int, permitted_ids: set[int] | None) -> bool:
+    """True when a chunk id is inside the caller's permitted set.
+
+    ``None`` means "no scope applies" (pre-MA-1 store) and passes everything.
+    """
+    if permitted_ids is None:
+        return True
+    return chunk_id in permitted_ids
 
 
 @v1_router.get("/status")
@@ -1539,9 +1853,7 @@ def checkpoint_session(
 
 @v1_router.post("/sessions/{session_id}/close")
 @limiter.limit(_config.api_rate_limit)
-def close_session(
-    request: Request, session_id: str, tenant_id: str = "default"
-) -> SessionResponse:
+def close_session(request: Request, session_id: str, tenant_id: str = "default") -> SessionResponse:
     """Close a session (terminal until reopened)."""
     resolved = _resolve_tenant(request, tenant_id)
     try:
@@ -1634,6 +1946,136 @@ def summarize_session(
         digest_chars=outcome.digest_chars,
         focus_query=outcome.focus_query,
         summary=summary,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Enterprise key management (EP-P3 advanced_auth — Pro, license-gated)
+# ---------------------------------------------------------------------------
+
+
+class PrincipalKeyRequest(BaseModel):
+    """A principal whose credentials should be issued."""
+
+    principal_id: str = Field(..., min_length=1, max_length=128)
+    tenant_id: str = Field("default", max_length=128)
+    label: str | None = Field(None, max_length=128)
+
+
+class PrincipalKeyResponse(BaseModel):
+    """A freshly issued key. ``secret`` is returned exactly once, ever."""
+
+    key_id: int
+    principal_id: str
+    secret: str
+    label: str | None
+
+
+class PrincipalKeyRevokeRequest(BaseModel):
+    key_id: int
+
+
+@v1_router.post(
+    "/keys",
+    response_model=PrincipalKeyResponse,
+    dependencies=[Depends(_require_permission("key:manage"))],
+)
+def issue_principal_key(request: Request, req: PrincipalKeyRequest) -> PrincipalKeyResponse:
+    """Issue a per-user API key (Pro ``advanced_auth``).
+
+    The secret is returned exactly once; only its salted PBKDF2 hash is stored,
+    so a stolen database cannot be replayed to authenticate. Requires the
+    ``key:manage`` permission, which the shared-key path never holds.
+    """
+    if not _advanced_auth_available():
+        raise HTTPException(
+            status_code=403,
+            detail="Enterprise key management requires a Lummenna Pro license",
+        )
+    tenant_id = _resolve_tenant(request, req.tenant_id)
+    try:
+        with pooled_conn() as conn:
+            issued = issue_key(
+                conn,
+                req.principal_id,
+                tenant_id,
+                label=req.label,
+            )
+    except LicenseRequiredError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return PrincipalKeyResponse(
+        key_id=issued.key_id,
+        principal_id=issued.principal_id,
+        secret=issued.secret,
+        label=issued.label,
+    )
+
+
+@v1_router.get(
+    "/keys",
+    dependencies=[Depends(_require_permission("key:manage"))],
+)
+def list_principal_keys(request: Request) -> dict:
+    """List a principal's keys — metadata only, never secret material."""
+    if not _advanced_auth_available():
+        raise HTTPException(
+            status_code=403,
+            detail="Enterprise key management requires a Lummenna Pro license",
+        )
+    tenant_id = _resolve_tenant(request)
+    with pooled_conn() as conn:
+        rows = conn.execute(
+            "SELECT key_id, principal_id, label, status, created_at, revoked_at"
+            " FROM principal_key WHERE tenant_id = ? ORDER BY key_id DESC",
+            (tenant_id,),
+        ).fetchall()
+    return {"keys": [dict(row) for row in rows]}
+
+
+@v1_router.post(
+    "/keys/revoke",
+    dependencies=[Depends(_require_permission("key:manage"))],
+)
+def revoke_principal_key(request: Request, req: PrincipalKeyRevokeRequest) -> dict:
+    """Revoke one key. Effective immediately for every subsequent request."""
+    if not _advanced_auth_available():
+        raise HTTPException(
+            status_code=403,
+            detail="Enterprise key management requires a Lummenna Pro license",
+        )
+    tenant_id = _resolve_tenant(request)
+    with pooled_conn() as conn:
+        revoked = revoke_key(conn, req.key_id, tenant_id)
+    if not revoked:
+        raise HTTPException(status_code=404, detail="No such active key in this tenant")
+    return {"revoked": True, "key_id": req.key_id}
+
+
+@v1_router.post(
+    "/keys/rotate",
+    response_model=PrincipalKeyResponse,
+    dependencies=[Depends(_require_permission("key:manage"))],
+)
+def rotate_principal_key(request: Request, req: PrincipalKeyRequest) -> PrincipalKeyResponse:
+    """Revoke every active key for the principal and issue one fresh key."""
+    if not _advanced_auth_available():
+        raise HTTPException(
+            status_code=403,
+            detail="Enterprise key management requires a Lummenna Pro license",
+        )
+    tenant_id = _resolve_tenant(request, req.tenant_id)
+    try:
+        with pooled_conn() as conn:
+            issued = rotate_key(conn, req.principal_id, tenant_id)
+    except LicenseRequiredError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    if issued is None:
+        raise HTTPException(status_code=500, detail="Key rotation failed")
+    return PrincipalKeyResponse(
+        key_id=issued.key_id,
+        principal_id=issued.principal_id,
+        secret=issued.secret,
+        label=issued.label,
     )
 
 
@@ -1739,7 +2181,7 @@ def _dashboard_data_impl(request: Request, conn: sqlite3.Connection) -> Dashboar
         """,
         (tenant_id,),
     ).fetchall()
-    resolution_counts = {stage: 0 for stage in ("FP32", "FP16", "INT8", "BINARY")}
+    resolution_counts = dict.fromkeys(("FP32", "FP16", "INT8", "BINARY"), 0)
     for row in resolution_rows:
         if row["resolution"] in resolution_counts:
             resolution_counts[row["resolution"]] = row["chunks"]

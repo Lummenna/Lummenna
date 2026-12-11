@@ -9,6 +9,86 @@ All notable changes to Lummenna will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Retrieval decision log (Move 1).** `lummenna/decisions.py` records one
+  `retrieval_decided` audit row per assembly: the chunk ids actually injected,
+  the ranked candidates dropped, which bodies were truncated, and the measured
+  prompt and memory-body token cost. It is the ground truth any memory-quality
+  measurement has to learn from, recorded at the moment of the decision rather
+  than reconstructed afterwards. Three rules keep it honest: the query is
+  truncated before storage (the PII policy covers chunks, not an echoed query);
+  a missing token counter yields `counted: false` and `None`, never `0`; and a
+  logging failure is reported and swallowed, so retrieval never breaks to a log
+  write. Wired into `ConversationMemory.retrieve_and_assemble` and the API
+  `/v1/search` endpoint. `decision_summary()` totals the committed rows.
+- **`AssemblyResult` and measured assembly cost.**
+  `lummenna.force.contextual.assembly.assemble_context` now returns an
+  `AssemblyResult(prompt, token_count, chunk_token_count)` instead of a bare
+  string. The tokenisation already paid for on the packing path is returned
+  with the prompt, so no caller has to re-count to know what a window cost.
+- **Per-turn implicit feedback and abandonment negatives (Move 2).**
+  `store_turn` previously wrote one implicit `+1` per retrieval, so a chunk's
+  weight grew with how often it happened to rank at the top and
+  `learn_weights_from_feedback` saw only positive labels — its loss had no
+  negative class and could only push V(m) up. Two changes: feedback is now one
+  row per chunk per turn, attributed through the schema's existing
+  `session_id`/`turn_id` columns (present since the original D3 schema and
+  unused until now); and `lummenna/force/mnemonic/feedback_decay.py` labels a
+  chunk injected and never used again as `positive = 0`, running model-free in
+  the sleep cycle. Refutations are measured and conservative: a chunk retrieved
+  *beyond* its injections (`access_count > injections`), or carrying an
+  explicit rating, is never judged abandoned — and a superseded or forgotten
+  chunk is the palace's own lifecycle decision, not the agent's, so abandonment
+  does not apply.
+- **Marked room digests (Move 3).** `lummenna/force/mnemonic/digest.py` replaces
+  the unmarked narrative stage in consolidation. Every generated digest carries
+  its marker and model identity *inside the stored body* (`[model-digest]
+  <model> — generated from stored facts; not an authored conclusion.`), so no
+  reader — retrieval, session restore, a digest of a digest — can lose it. Each
+  outcome reports its own measured cost, and `cost_provenance()` writes model,
+  latency and token count into the provenance row via the new
+  `store_memory(extraction_method=...)` parameter, so a generated chunk can be
+  audited for what it cost. `mode` is `"model"` only when a model produced text;
+  every other case is `"skipped"` with its reason, and any LLM failure is
+  contained rather than aborting the maintenance pass.
+- **Cost benchmark (`benchmarks/cost/`).** The committed artifact ADR-0003 and
+  ADR-0004 both require before a model may be wired into a background pass. It
+  measures prompt/memory-body tokens, assembly latency, decision-log totals and
+  the digest stage's generation cost, with the standard provenance envelope.
+  The digest stage is reported `measured: false` with a reason when no GGUF
+  model is provisioned — an unmeasured number is reported as unmeasured, never
+  estimated.
+
+### Changed
+- `assemble_context` returns `AssemblyResult` rather than `str`. Callers that
+  assert on the assembled text use `.prompt`; deliberate part of the contract
+  change so a caller cannot silently discard the measured cost.
+
+### Fixed
+- README "State of the Project": the MA-1 row still claimed the scope gate was
+  `xfail` with an unlanded implementation. `lummenna/scope.py` and migration
+  0008 are in the working tree and `tests/test_scope_matrix.py` is 29/29 green;
+  the row now states that, and states the real limitation (read-scope
+  enforcement is applied at the API boundary; MCP and library write paths do
+  not yet resolve a principal).
+- **Agent principals and the scope ladder (MA-1, Community).** `lummenna/scope.py`
+  makes an *agent* a first-class palace principal and enforces a three-tier read
+  ladder **inside the SQL** — a `WHERE` fragment every chunk-reading path applies,
+  not a per-endpoint Python filter — so a chunk outside the caller's ladder is
+  indistinguishable from a nonexistent one. That structural rule is what makes
+  direct GET-by-id safe; it replaces the forget-one-endpoint filter class that
+  produced a live sub-tenant IDOR in a governed-memory research deployment.
+  Writes bind the author, run and on-behalf-of at INSERT time, and
+  `authorize_write()` gates shared visibilities before anything is written, so a
+  denied write leaves no trace.
+  Design authority: `docs/design/ADR-0001-multi-agent-scope-ladder.md`.
+  Backward compatibility is structural: migration 0008 backfills every existing
+  chunk to the `default_agent` sentinel with `agent_private` visibility, so the
+  single-operator view is bit-identical and the existing corpus passes unchanged.
+  A store that has not walked 0008 yet keeps its pre-MA-1 write and read
+  behaviour, so a 1.0.x palace upgrades in place.
+  Release gate `tests/test_scope_matrix.py` now passes (29 tests).
+
 ### Fixed
 - **`tests/test_conversation_edge.py::test_feedback_for_unknown_chunk_is_rejected`**
   asserted a *union* of `sqlite3.IntegrityError` / `FeedbackLogError`, so the

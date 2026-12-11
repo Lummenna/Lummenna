@@ -27,6 +27,26 @@ class RoomNotFoundError(PalaceError):
         super().__init__(f"The room '{room}' has faded. Let me search nearby loci.")
 
 
+class ScopeDeniedError(PalaceError):
+    """A principal attempted a read or write outside its scope ladder (ADR-0001).
+
+    The message names the scope boundary, never whether the resource exists, so
+    an id outside scope is indistinguishable from a nonexistent one.
+    """
+
+    code = "LME-1009"
+
+
+class AuthorizationError(LummennaError):
+    """An authenticated principal attempted an operation its role lacks.
+
+    Distinct from :class:`ScopeDeniedError`: scope is an in-palace read/write
+    boundary (ADR-0001), authorization is an API-capability check (EP-P3).
+    """
+
+    code = "LLC-4010"
+
+
 class LocusConflictError(PalaceError):
     """Two loci collide or violate uniqueness."""
 
@@ -256,7 +276,6 @@ class SeatLimitError(LicenseError):
         )
         self.seats = seats
         self.current = current
-
 
 
 class TenantQuotaError(LummennaError):
