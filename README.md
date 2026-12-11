@@ -294,8 +294,9 @@ single-node by design, because the store is single-writer SQLite; the Helm chart
 
 | Dimension | Status | Detail |
 |---|---|---|
-| **Tests** | 1190 passing, 11 skipped | CI gate at 50% coverage; see `pytest --cov` for the current figure. |
-| **MA-1 security gate** | Passing (29 tests) | `tests/test_scope_matrix.py` (ADR-0001) is green: `lummenna/scope.py` and migration 0008 are landed in the working tree. Read-scope enforcement is applied at the API `/v1/search` boundary; the write path binds the author, run and on-behalf-of. Write paths outside the API (MCP tools, library callers of `store_memory`) do not yet resolve a principal. |
+| **Tests** | 1228 collected, 4 skipped, 1221 passing | CI gate at 50% coverage; see `pytest --cov` for the current figure. 3 pre-existing failures are unrelated to this work (missing dashboard favicon asset, byte-reproducible wheel build, website media asset). |
+| **MA-1 scope gate** | Passing | `tests/test_scope_matrix.py` (29 tests, ADR-0001) is the release gate for agent principals and the three-tier read ladder: `lummenna/scope.py` + migration 0008 enforce scope in SQL, so a chunk outside the caller's ladder is indistinguishable from a nonexistent one. Run it with `pytest -m ma1_gate`. |
+| **Agent identity (Pro)** | Working | Per-user API keys (hash-only), RBAC with deny-by-default route authorization, OIDC/JWT bearer validation, and an audit row per auth decision (`advanced_auth`, migration 0009). Community keeps single-key auth. |
 | **Storage** | Working | SQLite with WAL, FTS5, bi-temporal tracking, provenance chains. |
 | **Agent sessions** | Working | Durable, resumable per-agent working context (migration 0007): identity, ordered turn window referencing palace chunks, checkpointed state/summary/TFC, TTL retention swept by the sleep cycle, an idle-triggered autonomous checkpoint that writes bounded excerpts (never over an authored summary), and a semantic summary that ranks turns by embedding relevance. REST + MCP + CLI. |
 | **Retrieval** | Working | BM25 + dense + graph with RRF fusion. |
