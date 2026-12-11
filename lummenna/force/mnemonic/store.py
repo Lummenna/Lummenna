@@ -262,15 +262,28 @@ def store_memory(
     config=None,
     batcher: WearAwareBatcher | None = None,
     tenant_id: str = "default",
+    agent_id: str | None = None,
+    visibility: str = "agent_private",
+    run_id: str | None = None,
+    on_behalf_of: str | None = None,
+    extraction_method: str | None = None,
 ) -> int:
     """
     Atomic store: schema + vector + lexical + provenance in one transaction.
 
     ``batcher`` is accepted for API uniformity but is not used here because
     single-store writes depend on ``lastrowid`` from chunk and provenance
-    inserts, which is incompatible with deferred SQL batching.  The batcher
-    is wired into bulk callers (consolidation, decay, eviction) where it
+    inserts, which is incompatible with deferred SQL batching.  The batcher is
+    wired into bulk callers (consolidation, decay, eviction) where it
     provides real SD/eMMC endurance benefits.
+
+    Scope binding (ADR-0001): ``agent_id`` is resolved to a principal by
+    :func:`lummenna.scope.resolve_principal` and the resulting id is what gets
+    stored — a forged or unknown id fails closed to the legacy principal rather
+    than borrowing another agent's reach. ``visibility`` gates the write through
+    :func:`lummenna.scope.authorize_write`, which raises
+    :class:`~lummenna.brand.errors.ScopeDeniedError` before anything is written,
+    so an unauthorized shared write leaves no trace.
     """
     # Ground the documented source_type contract at the write boundary
     # (whitepaper 3.4 / schema CHECK) before any work is done.
@@ -356,29 +369,64 @@ def store_memory(
     vector_channel = _get_vector_channel(conn, config) if embedding is not None else None
     lexical_channel = _get_lexical_channel(conn)
 
+    # MA-1 scope binding (ADR-0001 D2): resolve the principal against this
+    # tenant, then authorize the requested visibility on the target room *before*
+    # any write happens. A Creation of a room under a resolved principal makes
+    # that principal the room's owner (write membership granted), so an agent
+    # creating its own room may room_shared into it.
+    from lummenna.scope import (
+        authorize_write,
+        create_room_for_agent,
+        resolve_principal,
+        scope_schema_present,
+    )
+
+    principal = resolve_principal(conn, agent_id, tenant_id)
+
+    # A store that has not yet walked migration 0008 has no owner_agent_id /
+    # room_membership. The write path must still work on it (bit-identically to
+    # 1.0.1rc1), because that is exactly the pre-upgrade state ADR-0001 requires
+    # to keep working; the scope columns appear when the store is upgraded.
+    _scope_ready = scope_schema_present(conn)
+
     with conn:
-        # 1. Resolve room
+        # 1. Resolve room. A room created by this principal is owned by it
+        # (ADR-0001 D4: default-deny membership; the owner holds write), which
+        # is what makes an agent's first room_shared write authorized.
         if has_tenant:
             row = conn.execute(
                 "SELECT room_id FROM room WHERE name = ? AND tenant_id = ?", (room_name, tenant_id)
             ).fetchone()
             if not row:
-                cur = conn.execute(
-                    "INSERT INTO room(name, room_type, tenant_id) VALUES (?, 'domain', ?)",
-                    (room_name, tenant_id),
-                )
-                room_id = cur.lastrowid
+                if _scope_ready:
+                    room_id = create_room_for_agent(conn, room_name, principal.agent_id, tenant_id)
+                else:
+                    cur = conn.execute(
+                        "INSERT INTO room(name, room_type, tenant_id) VALUES (?, 'domain', ?)",
+                        (room_name, tenant_id),
+                    )
+                    room_id = int(cur.lastrowid or 0)
             else:
-                room_id = row[0]
+                room_id = int(row[0])
         else:
             row = conn.execute("SELECT room_id FROM room WHERE name = ?", (room_name,)).fetchone()
             if not row:
-                cur = conn.execute(
-                    "INSERT INTO room(name, room_type) VALUES (?, 'domain')", (room_name,)
-                )
-                room_id = cur.lastrowid
+                if _scope_ready:
+                    room_id = create_room_for_agent(
+                        conn, room_name, principal.agent_id, tenant_id, room_type="domain"
+                    )
+                else:
+                    cur = conn.execute(
+                        "INSERT INTO room(name, room_type) VALUES (?, 'domain')", (room_name)
+                    )
+                    room_id = int(cur.lastrowid or 0)
             else:
-                room_id = row[0]
+                room_id = int(row[0])
+
+        # 1b. Write authorization (ADR-0001 D3). Raises ScopeDeniedError before
+        # any chunk is written, so a denied shared write leaves no trace.
+        if _scope_ready:
+            authorize_write(conn, principal, room_id, visibility)
 
         # 2. Deduplication (hash plaintext so encryption doesn't break dedup)
         content_hash = hashlib.sha256(_plain_content.encode()).hexdigest()
@@ -411,9 +459,7 @@ def store_memory(
                     (tenant_id,),
                 ).fetchone()
             else:
-                row = conn.execute(
-                    "SELECT COUNT(*) FROM chunk WHERE valid_to IS NULL"
-                ).fetchone()
+                row = conn.execute("SELECT COUNT(*) FROM chunk WHERE valid_to IS NULL").fetchone()
             current = int(row[0]) if row else 0
             if current >= limit:
                 from lummenna.brand.errors import TenantQuotaError
@@ -426,12 +472,27 @@ def store_memory(
         # 4. Compute V(m)
         vm_score, vm_factors = compute_vm(content, vm_weights, source_type)
 
-        # 5. Insert chunk
-        if has_tenant:
+        # 5. Insert chunk. MA-1 write-time binding (ADR-0001 D2): the author,
+        # visibility, run and on-behalf-of columns are constructed by the
+        # storage layer from the resolved principal — never taken from a client.
+        if not _scope_ready:
+            cur = _insert_chunk_legacy(
+                conn,
+                locus_id,
+                room_id,
+                content,
+                content_hash,
+                vm_score,
+                vm_factors,
+                tenant_id,
+                has_tenant,
+            )
+        elif has_tenant:
             cur = conn.execute(
                 """INSERT INTO chunk
-                   (locus_id, room_id, content, content_hash, vm_score, vm_factors, resolution, encrypted, tenant_id)
-                   VALUES (?,?,?,?,?,?,?,?,?)""",
+                   (locus_id, room_id, content, content_hash, vm_score, vm_factors, resolution,
+                    encrypted, tenant_id, agent_id, run_id, on_behalf_of, visibility)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     locus_id,
                     room_id,
@@ -442,13 +503,18 @@ def store_memory(
                     "FP32",
                     _encrypted,
                     tenant_id,
+                    principal.agent_id,
+                    run_id,
+                    on_behalf_of,
+                    visibility,
                 ),
             )
         else:
             cur = conn.execute(
                 """INSERT INTO chunk
-                   (locus_id, room_id, content, content_hash, vm_score, vm_factors, resolution, encrypted)
-                   VALUES (?,?,?,?,?,?,?,?)""",
+                   (locus_id, room_id, content, content_hash, vm_score, vm_factors, resolution,
+                    encrypted, agent_id, run_id, on_behalf_of, visibility)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     locus_id,
                     room_id,
@@ -458,12 +524,21 @@ def store_memory(
                     json.dumps(vm_factors),
                     "FP32",
                     _encrypted,
+                    principal.agent_id,
+                    run_id,
+                    on_behalf_of,
+                    visibility,
                 ),
             )
         chunk_id = int(cur.lastrowid or 0)
 
-        # 6. Provenance
-        prov_id = create_provenance(conn, chunk_id, source_type, source_ref)
+        # 6. Provenance. ``extraction_method`` records how the body came to exist —
+        # for a generated digest it carries the model identity and the measured
+        # cost (see lummenna.force.mnemonic.digest.cost_provenance), so a
+        # provenance row can be audited for what a generated chunk cost.
+        prov_id = create_provenance(
+            conn, chunk_id, source_type, source_ref, extraction_method=extraction_method
+        )
         conn.execute("UPDATE chunk SET provenance_root = ? WHERE chunk_id = ?", (prov_id, chunk_id))
 
         # 7. Vector index
@@ -480,6 +555,53 @@ def store_memory(
             "memory_stored", chunk_id=chunk_id, room=room_name, locus=locus_name, vm=vm_score
         )
         return chunk_id
+
+
+def _insert_chunk_legacy(
+    conn,
+    locus_id,
+    room_id,
+    content,
+    content_hash,
+    vm_score,
+    vm_factors,
+    tenant_id: str,
+    has_tenant: bool,
+):
+    """Insert a chunk on a store that predates migration 0008 (no binding cols)."""
+    if has_tenant:
+        return conn.execute(
+            """INSERT INTO chunk
+               (locus_id, room_id, content, content_hash, vm_score, vm_factors, resolution,
+                encrypted, tenant_id)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            (
+                locus_id,
+                room_id,
+                content,
+                content_hash,
+                vm_score,
+                json.dumps(vm_factors),
+                "FP32",
+                0,
+                tenant_id,
+            ),
+        )
+    return conn.execute(
+        """INSERT INTO chunk
+           (locus_id, room_id, content, content_hash, vm_score, vm_factors, resolution, encrypted)
+           VALUES (?,?,?,?,?,?,?,?)""",
+        (
+            locus_id,
+            room_id,
+            content,
+            content_hash,
+            vm_score,
+            json.dumps(vm_factors),
+            "FP32",
+            0,
+        ),
+    )
 
 
 def _resolve_locus(

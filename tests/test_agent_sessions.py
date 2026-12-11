@@ -56,9 +56,7 @@ def store(conn):
 @pytest.fixture
 def chunk_id(conn):
     """Insert one palace chunk and return its id."""
-    cur = conn.execute(
-        "INSERT INTO room(name, room_type) VALUES ('conversations','ephemeral')"
-    )
+    cur = conn.execute("INSERT INTO room(name, room_type) VALUES ('conversations','ephemeral')")
     room_id = cur.lastrowid
     cur = conn.execute(
         "INSERT INTO chunk(room_id, content, content_hash) VALUES (?, 'hello world', 'h1')",
@@ -142,7 +140,10 @@ class TestSessionLifecycle:
         ``opencode/step-5``); the pattern must not force callers to mangle it."""
         session = store.create(agent_id="opencode/step-5-preview")
         assert session.agent_id == "opencode/step-5-preview"
-        assert store.list_sessions(agent_id="opencode/step-5-preview")[0].session_id == session.session_id
+        assert (
+            store.list_sessions(agent_id="opencode/step-5-preview")[0].session_id
+            == session.session_id
+        )
 
     def test_get_missing_raises_not_found(self, store):
         with pytest.raises(SessionNotFoundError):
@@ -247,9 +248,7 @@ class TestSessionTurns:
 class TestSessionRestore:
     def test_restore_returns_window_in_order(self, store, conn):
         session = store.create(agent_id="a")
-        conn.execute(
-            "INSERT INTO room(name, room_type) VALUES ('conversations','ephemeral')"
-        )
+        conn.execute("INSERT INTO room(name, room_type) VALUES ('conversations','ephemeral')")
         for index in range(6):
             cur = conn.execute(
                 "INSERT INTO chunk(room_id, content, content_hash) "
@@ -631,6 +630,7 @@ class TestAutonomousCheckpoint:
         assert config.agent_session_digest_turns == DEFAULT_DIGEST_TURNS
         assert config.agent_session_digest_chars == DEFAULT_DIGEST_CHARS
 
+
 class TestTenantIsolation:
     def test_non_default_tenant_requires_license(self, conn):
         config = LummennaConfig()
@@ -821,9 +821,7 @@ class TestSemanticDigest:
             "tax applies after the cap",
             "unrelated: what is the weather in oslo",
         ]
-        session = self._conversation(
-            semantic_store, conn, [("user", body) for body in bodies]
-        )
+        session = self._conversation(semantic_store, conn, [("user", body) for body in bodies])
         semantic_store.checkpoint_semantic(session.session_id, turns=3)
         summary = semantic_store.get(session.session_id).summary
         assert summary is not None
@@ -857,9 +855,7 @@ class TestSemanticDigest:
                 ("user", "more pricing detail " * 60),
             ],
         )
-        semantic_store.checkpoint_semantic(
-            session.session_id, turns=3, digest_chars=600
-        )
+        semantic_store.checkpoint_semantic(session.session_id, turns=3, digest_chars=600)
         summary = semantic_store.get(session.session_id).summary
         assert summary is not None
         assert len(summary) <= 600
@@ -915,10 +911,17 @@ class TestSchemaAndMigration:
         assert count == 2
 
     def test_upgrade_preserves_existing_corpus(self, tmp_path):
-        """Simulate a v6 store, migrate, and prove nothing was lost.
+        """Simulate a pre-MA-1 store, migrate, and prove nothing was lost.
 
         Migration discipline (AGENTS.md): an additive migration must not
         disturb rooms/chunks written by the previous schema version.
+
+        The fixture uses the complete shipped schema (``init_db``) parked at version 7
+        — the last version before MA-1 — so the walk applies 0008's rebuild of
+        ``chunk``, the migration most capable of losing data, and 0009 on top of
+        it. Building a hand-cut two-table schema instead made the walk abort on
+        the very first migration that touched a table the fixture omitted, which
+        tested the migration runner rather than this contract.
         """
         from lummenna.data.migrate import CURRENT_SCHEMA_VERSION, get_current_version, migrate
 
@@ -926,18 +929,14 @@ class TestSchemaAndMigration:
         (config.store_path).mkdir(parents=True, exist_ok=True)
         legacy = sqlite3.connect(config.store_path / "lummenna.db")
         legacy.row_factory = sqlite3.Row
-        legacy.executescript(
-            """
-            CREATE TABLE room (room_id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE,
-                created_at INTEGER, room_type TEXT);
-            CREATE TABLE chunk (chunk_id INTEGER PRIMARY KEY, room_id INTEGER,
-                content TEXT, content_hash TEXT, tenant_id TEXT DEFAULT 'default');
-            """
-        )
-        legacy.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION - 1}")
+        # The full schema first, then wind it back to the pre-MA-1 version so
+        # the pending walk covers 0008 and 0009 over a complete store.
+        init_db(legacy)
+        legacy.execute("PRAGMA user_version = 7")
         legacy.execute("INSERT INTO room(name, room_type) VALUES ('legacy','domain')")
         legacy.execute(
-            "INSERT INTO chunk(room_id, content, content_hash) VALUES (1,'legacy note','lh1')"
+            "INSERT INTO chunk(room_id, content, content_hash, agent_id, visibility)"
+            " VALUES (1,'legacy note','lh1','default_agent','agent_private')"
         )
         legacy.commit()
 
