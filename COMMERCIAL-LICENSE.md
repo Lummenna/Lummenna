@@ -62,6 +62,7 @@ gated by Lummenna's entitlement engine, `lummenna.licensing.PRO_FEATURES`).
 | P1 | Compliance: right-to-be-forgotten (RTBF) with atomic erasure, tamper-evident (hash-chained) audit trails, custom PII governance |
 | P2 | Encryption-at-rest: SQLCipher (AES-256, whole-database) or Fernet field-level encryption, with PBKDF2 passphrase-derived keys and a persisted per-store salt |
 | P4 | Real (storage-layer) multi-tenant isolation |
+| P3 | Advanced API auth: per-user API keys (hash-only storage, issue/rotate/revoke), RBAC with deny-by-default route authorization, OIDC/JWT bearer validation, and audit logging of every auth decision |
 | P6 | Advanced P2P: live encryption/signing key-rotation (`BeamNode.rotate_key`) plus a durable, restart-surviving replay-nonce store (`LUMMENNA_P2P_REPLAY_STORE=persistent`), over the encrypted, HMAC-signed LAN Beam transport |
 | V5 | Priority support + SLA (commercial support commitment) |
 | V8 | Long-term support (LTS) releases (commercial release commitment) |
@@ -78,7 +79,6 @@ capabilities.
 
 | Ref | Planned Pro capability | Status |
 |-----|------------------------|--------|
-| P3 | Advanced API auth: RBAC, OIDC/JWT, per-user API keys | Not yet available |
 | P5 | Scale-out backend (Postgres/pgvector), replication, high availability | Not yet available |
 | V1 | Team dashboard & analytics | Not yet available |
 | V2 | Managed key vault / HSM integration | Not yet available |

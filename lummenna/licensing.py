@@ -83,6 +83,11 @@ PRO_FEATURES: dict[str, str] = {
         "Advanced P2P: live encryption/signing key-rotation + durable "
         "(restart-surviving) replay-nonce store (P6)"
     ),
+    "advanced_auth": (
+        "Advanced API auth: per-user API keys (hash-only storage), RBAC with "
+        "deny-by-default route authorization, OIDC/JWT bearer validation, and "
+        "audit logging of every auth decision (P3)"
+    ),
     # Non-code commercial entitlements (support/release commitments, not a code
     # path — legitimately flag-only, granted by license, never a stub in code):
     "priority_support": "Priority support + SLA (V5)",
@@ -95,7 +100,6 @@ PRO_FEATURES: dict[str, str] = {
 #: present capability. When one is built to enterprise grade, MOVE its key into
 #: ``PRO_FEATURES`` and add its ``assert_licensed`` gate in the same change.
 PLANNED_PRO_FEATURES: dict[str, str] = {
-    "advanced_auth": "RBAC / OIDC / per-user API keys / SSO (P3)",
     "scale_out": "Scale-out backend (Postgres/pgvector), HA (P5)",
     "team_analytics": "Team dashboard & analytics (V1)",
     "key_vault": "Managed key vault / HSM integration (V2)",

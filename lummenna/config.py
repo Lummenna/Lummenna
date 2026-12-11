@@ -128,6 +128,13 @@ class LummennaConfig(BaseSettings):
     api_port: int = 8848
     api_key: str | None = None
     api_rate_limit: str = "60/minute"
+    # EP-P3 advanced auth (Pro). OIDC bearer validation fetches the provider's
+    # JWKS, which is a network call, so it is unset by default (sovereign-first)
+    # and only honoured when explicitly configured AND sovereign mode is off.
+    # LUMMENNA_OIDC_ISSUER / LUMMENNA_OIDC_JWKS_URI / LUMMENNA_OIDC_AUDIENCE.
+    oidc_issuer: str | None = None
+    oidc_jwks_uri: str | None = None
+    oidc_audience: str | None = None
     # Bounded SQLite connection pool for the API server (lummenna.data.pool).
     # Each request checks one connection out; WAL serialises writers, so more
     # connections mostly buy read concurrency up to contention. Clamped to

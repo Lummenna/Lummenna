@@ -201,17 +201,28 @@ gate at the real code boundary with tests proving Community is blocked and Pro i
 allowed, (3) move its key from `PLANNED_PRO_FEATURES` to `PRO_FEATURES`, and (4)
 move it into the "Available now" table of `COMMERCIAL-LICENSE.md`.
 
-Current status of every item: **Not started** (design only).
+Current status of every item below: see each section. EP-P3 is **delivered** and
+therefore no longer listed as a roadmap item.
 
-### EP-P3 — Advanced API auth (`advanced_auth`)
-RBAC, OIDC/JWT, per-user API keys, session/SSO. Replaces the single shared
-`X-API-Key`.
-- [ ] Role model (roles, permissions, role→permission mapping) persisted and migration-managed
-- [ ] Per-user API keys: issue, rotate, revoke; keys stored only as salted hashes
-- [ ] OIDC/JWT bearer validation (issuer, audience, expiry, signature via JWKS) with clock-skew tolerance
-- [ ] Authorization enforced at every API route (deny-by-default); tests prove each route rejects insufficient scope
-- [ ] Audit log entry for every auth decision (grant/deny) with actor, resource, decision
-- [ ] Gated by `assert_licensed("advanced_auth")`; Community keeps the existing single-key auth
+### EP-P3 — Advanced API auth (`advanced_auth`) — DELIVERED
+Per-user API keys (hash-only storage, issue/rotate/revoke), a persisted RBAC
+role/permission model with deny-by-default route authorization, OIDC/JWT bearer
+validation against an issuer's JWKS with clock-skew tolerance, and a hash-chained
+audit row per auth decision. Implemented in `lummenna/auth.py`, migration 0009,
+and the API server; the entitlement key now lives in `PRO_FEATURES`, not
+`PLANNED_PRO_FEATURES`.
+
+Verification:
+- [x] Role model (roles, permissions, role→permission mapping) persisted and migration-managed — `role` table, migration 0009, seeded with the three shipped roles
+- [x] Per-user API keys: issue, rotate, revoke; keys stored only as salted hashes — `issue_key`/`rotate_key`/`revoke_key`; only the PBKDF2 hash + salt are persisted, and the raw secret is returned exactly once
+- [x] OIDC/JWT bearer validation (issuer, audience, expiry, signature via JWKS) with clock-skew tolerance — `OidcValidator`; a malformed, badly-signed, wrong-issuer, wrong-audience or expired token denies
+- [x] Authorization enforced at every API route (deny-by-default); tests prove each route rejects insufficient scope — `authorize()` raises unless the permission is explicitly held, and `/v1/keys*` requires `key:manage`
+- [x] Audit log entry for every auth decision (grant/deny) with actor, resource, decision — `auth_audit()`; the hash chain stays verifiable
+- [x] Gated by `assert_licensed("advanced_auth")`; Community keeps the existing single-key auth — the gate is the first line of every Pro-only path; `tests/test_advanced_auth.py` proves Community is blocked and a Pro key is allowed
+
+Residual scope, explicitly not claimed: SSO/SAML/SCIM directory sync remains
+unbuilt (EP-V4), and the scope ladder that binds an authenticated principal to
+an agent id is MA-1 (Community) rather than EP-P3.
 
 ### EP-P5 — Scale-out backend (`scale_out`)
 Postgres/pgvector backend with replication and HA, as an alternative to the
