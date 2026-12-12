@@ -160,6 +160,7 @@ class TestMCPServer:
 
         asyncio.run(_run())
 
+
 class TestMCPSessionTools:
     """Agent sessions: start -> turn -> checkpoint -> resume -> close -> reopen."""
 
@@ -197,22 +198,16 @@ class TestMCPSessionTools:
                 )
                 assert "Checkpointed" in self._text(checkpointed)
 
-                resumed = await mcp.call_tool(
-                    "lummenna_session_resume", {"session_id": session_id}
-                )
+                resumed = await mcp.call_tool("lummenna_session_resume", {"session_id": session_id})
                 body = self._text(resumed)
                 assert session_id in body
                 assert "pricing capped" in body
                 assert "discount at 20 percent" in body
 
-                listed = await mcp.call_tool(
-                    "lummenna_session_list", {"agent_id": "reviewer-01"}
-                )
+                listed = await mcp.call_tool("lummenna_session_list", {"agent_id": "reviewer-01"})
                 assert session_id in self._text(listed)
 
-                closed = await mcp.call_tool(
-                    "lummenna_session_close", {"session_id": session_id}
-                )
+                closed = await mcp.call_tool("lummenna_session_close", {"session_id": session_id})
                 assert "Closed" in self._text(closed)
                 # A closed session refuses a write, with an explicit status error.
                 refused = await mcp.call_tool(
@@ -243,9 +238,7 @@ class TestMCPSessionTools:
                 for text in texts:
                     vec = np.zeros(self.dims, dtype="float64")
                     for token in [
-                        tok
-                        for tok in text.lower().split()
-                        if tok not in _SEMANTIC_STOP_WORDS
+                        tok for tok in text.lower().split() if tok not in _SEMANTIC_STOP_WORDS
                     ]:
                         vec[zlib.crc32(token.encode()) % self.dims] += 1.0
                     if not vec.any():
@@ -263,9 +256,7 @@ class TestMCPSessionTools:
 
         async def _run():
             async with app_lifespan(mcp):
-                started = await mcp.call_tool(
-                    "lummenna_session_start", {"agent_id": "summariser"}
-                )
+                started = await mcp.call_tool("lummenna_session_start", {"agent_id": "summariser"})
                 sid = self._text(started).split("Session started: ")[1].split(" ")[0]
 
                 # Two clearly different topics in one session.
@@ -329,9 +320,7 @@ class TestMCPSessionTools:
                 )
                 assert "No session" in self._text(unknown)
 
-                started = await mcp.call_tool(
-                    "lummenna_session_start", {"agent_id": "validator"}
-                )
+                started = await mcp.call_tool("lummenna_session_start", {"agent_id": "validator"})
                 session_id = self._text(started).split("Session started: ")[1].split(" ")[0]
 
                 # A JSON string that does not parse.

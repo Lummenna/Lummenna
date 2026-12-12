@@ -162,10 +162,7 @@ class TestServerEndpoints:
             assert c.get("/metrics/prometheus").status_code == 401
             assert c.get("/metrics").status_code == 401
             assert (
-                c.get(
-                    "/metrics/prometheus", headers={"X-API-Key": "secret-key"}
-                ).status_code
-                == 200
+                c.get("/metrics/prometheus", headers={"X-API-Key": "secret-key"}).status_code == 200
             )
             # Readiness stays public for k8s probes (they run before auth).
             assert c.get("/ready").status_code == 200

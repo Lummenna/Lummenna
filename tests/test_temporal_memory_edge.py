@@ -96,9 +96,7 @@ class TestWindowBoundaries:
         for i in range(5):
             _insert_chunk(conn, room, f"log entry {i}", valid_from=100 * i)
         hits = temporal_point_query(conn, ["log"])
-        assert [h.valid_from for h in hits] == sorted(
-            (h.valid_from for h in hits), reverse=True
-        )
+        assert [h.valid_from for h in hits] == sorted((h.valid_from for h in hits), reverse=True)
 
 
 class TestKeywordMatching:

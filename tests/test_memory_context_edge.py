@@ -211,7 +211,9 @@ class TestForgettingNeverAmplifies:
         import time
 
         created = int(time.time() - age_days * 86400)
-        last_access = None if access_days_ago is None else int(time.time() - access_days_ago * 86400)
+        last_access = (
+            None if access_days_ago is None else int(time.time() - access_days_ago * 86400)
+        )
         cid = conn.execute(
             """INSERT INTO chunk (room_id, content, content_hash, vm_score, created_at,
                                    last_access_at, valid_from)
@@ -224,19 +226,27 @@ class TestForgettingNeverAmplifies:
         for start in (0.0, 0.1, 0.5, 0.9, 1.0):
             cid = self._seed(conn, start, age_days=1)
             ebbinghaus_decay(conn, user_half_life_days=1.0)
-            after = conn.execute("SELECT vm_score FROM chunk WHERE chunk_id = ?", (cid,)).fetchone()[0]
+            after = conn.execute(
+                "SELECT vm_score FROM chunk WHERE chunk_id = ?", (cid,)
+            ).fetchone()[0]
             assert after <= start + 1e-12, f"decay amplified {start} -> {after}"
 
     def test_decay_of_zero_stays_zero(self, conn):
         cid = self._seed(conn, 0.0, age_days=30)
         ebbinghaus_decay(conn, user_half_life_days=1.0)
-        assert conn.execute("SELECT vm_score FROM chunk WHERE chunk_id = ?", (cid,)).fetchone()[0] == 0.0
+        assert (
+            conn.execute("SELECT vm_score FROM chunk WHERE chunk_id = ?", (cid,)).fetchone()[0]
+            == 0.0
+        )
 
     def test_floor_release_zeroes_tiny_values(self, conn):
         cid = self._seed(conn, RELEASE_FLOOR / 2, age_days=1)
         released = ebbinghaus_decay(conn, user_half_life_days=0.01)
         assert released == 1
-        assert conn.execute("SELECT vm_score FROM chunk WHERE chunk_id = ?", (cid,)).fetchone()[0] == 0.0
+        assert (
+            conn.execute("SELECT vm_score FROM chunk WHERE chunk_id = ?", (cid,)).fetchone()[0]
+            == 0.0
+        )
 
     def test_nonpositive_half_life_is_refused(self, conn):
         for bad in (0.0, -1.0):
@@ -244,7 +254,6 @@ class TestForgettingNeverAmplifies:
                 ebbinghaus_decay(conn, user_half_life_days=bad)
 
     def test_future_dated_chunk_does_not_gain_value(self, conn):
-
         cid = self._seed(conn, 0.3, age_days=-365)
         ebbinghaus_decay(conn, user_half_life_days=7.0)
         after = conn.execute("SELECT vm_score FROM chunk WHERE chunk_id = ?", (cid,)).fetchone()[0]
