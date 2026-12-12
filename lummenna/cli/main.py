@@ -949,11 +949,13 @@ def session_auto_checkpoint(
         try:
             due = store.sessions_due_for_checkpoint(
                 idle_minutes=(
-                    idle_minutes if idle_minutes is not None
+                    idle_minutes
+                    if idle_minutes is not None
                     else config.agent_session_checkpoint_idle_minutes
                 ),
                 limit=(
-                    max_sessions if max_sessions is not None
+                    max_sessions
+                    if max_sessions is not None
                     else config.agent_session_checkpoint_max_per_pass
                 ),
             )
@@ -972,9 +974,9 @@ def session_auto_checkpoint(
         table.add_column("Idle", justify="right")
         for session in due:
             idle_hours = (
-                (datetime.now(timezone.utc).timestamp() - (session.last_turn_at or session.updated_at))
-                / 3600.0
-            )
+                datetime.now(timezone.utc).timestamp()
+                - (session.last_turn_at or session.updated_at)
+            ) / 3600.0
             table.add_row(
                 session.session_id,
                 session.agent_id,
@@ -990,16 +992,17 @@ def session_auto_checkpoint(
         try:
             outcomes = store.autonomous_checkpoint(
                 idle_minutes=(
-                    idle_minutes if idle_minutes is not None
+                    idle_minutes
+                    if idle_minutes is not None
                     else config.agent_session_checkpoint_idle_minutes
                 ),
                 limit=(
-                    max_sessions if max_sessions is not None
+                    max_sessions
+                    if max_sessions is not None
                     else config.agent_session_checkpoint_max_per_pass
                 ),
                 digest_turns=(
-                    digest_turns if digest_turns is not None
-                    else config.agent_session_digest_turns
+                    digest_turns if digest_turns is not None else config.agent_session_digest_turns
                 ),
                 digest_chars=config.agent_session_digest_chars,
                 ttl_days=config.agent_session_ttl_days,
@@ -1016,8 +1019,7 @@ def session_auto_checkpoint(
                 )
             else:
                 console.print(
-                    f"[green]Heartbeat[/green] {outcome.session_id}: renewed, "
-                    "no digest written."
+                    f"[green]Heartbeat[/green] {outcome.session_id}: renewed, " "no digest written."
                 )
     finally:
         conn.close()
@@ -1063,9 +1065,7 @@ def session_summarize(
 
         store = AgentSessionStore(conn, config=config, embedder=embedder)
         try:
-            outcome = store.checkpoint_semantic(
-                session_id, turns=turns, focus_query=query
-            )
+            outcome = store.checkpoint_semantic(session_id, turns=turns, focus_query=query)
         except (SessionError, SessionValidationError) as exc:
             console.print(f"[red]{exc}[/red]")
             raise typer.Exit(2) from exc
@@ -1077,9 +1077,7 @@ def session_summarize(
             )
             return
         if outcome.mode == "empty":
-            console.print(
-                "[yellow]No stored body left to quote; no summary written.[/yellow]"
-            )
+            console.print("[yellow]No stored body left to quote; no summary written.[/yellow]")
             return
 
         console.print(
