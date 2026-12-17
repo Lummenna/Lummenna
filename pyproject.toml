@@ -79,8 +79,15 @@ langchain = [
 langgraph = [
     "langgraph>=0.2",
 ]
+# Pinned to <2: the MCP server is written against the 1.x FastMCP API
+# (`from mcp.server.fastmcp import FastMCP`, `FastMCP(name, lifespan=...)`,
+# `mcp.run(transport=...)`). mcp 2.x renamed FastMCP to MCPServer, moved it to
+# mcp.server.mcpserver, and changed run()'s signature, so a 2.x install makes
+# every tool registration fail — the import guard degrades to _MCP_AVAILABLE=False
+# and the whole MCP surface silently disappears. mypy catches the breakage
+# directly, which is why this bound is a hard one rather than a preference.
 mcp = [
-    "mcp>=1.29,<3.0",
+    "mcp>=1.29,<2",
 ]
 # Heavy ONNX EXPORT toolchain (optimum pulls torch/CUDA, ~2GB). Only needed to
 # run `lummenna model download/export`. Consumers who use a prebuilt ONNX model
