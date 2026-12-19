@@ -251,9 +251,7 @@ class SleepScheduler:
                 # Rule 2). A deployment with nothing stored never calls it.
                 from lummenna.aml import purge_expired_samples
 
-                purged = purge_expired_samples(
-                    conn, max_age_days=self.config.aml_purge_days
-                )
+                purged = purge_expired_samples(conn, max_age_days=self.config.aml_purge_days)
                 if purged:
                     logger.warning("aml_retention_swept", purged=purged)
             except Exception as exc:

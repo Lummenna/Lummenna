@@ -101,7 +101,9 @@ def aml_client(tmp_path):
     server_mod._state.clear()
 
 
-def _add(client: TestClient, *, request_id: str, user_id: str, session_id: str, contents: list) -> dict:
+def _add(
+    client: TestClient, *, request_id: str, user_id: str, session_id: str, contents: list
+) -> dict:
     return client.post(
         "/aml/add",
         json={
@@ -266,7 +268,9 @@ class TestAddContract:
                 "messages": [
                     {
                         "role": "user",
-                        "content": [{"type": "image", "image": "not base64!!", "media_type": "image/png"}],
+                        "content": [
+                            {"type": "image", "image": "not base64!!", "media_type": "image/png"}
+                        ],
                     }
                 ],
             },
@@ -288,8 +292,8 @@ class TestAddContract:
             row = conn.execute(
                 "SELECT c.created_at FROM chunk c "
                 "JOIN room r ON r.room_id = c.room_id "
-                "WHERE r.name = ?"
-            , (_room_for("eval:run:conv-ts"),)
+                "WHERE r.name = ?",
+                (_room_for("eval:run:conv-ts"),),
             ).fetchone()
         assert row is not None, "the stored memory must be findable for timestamp checks"
 
@@ -313,7 +317,8 @@ class TestAddContract:
         with server_mod._state["pool"].acquire(timeout=5) as conn:
             count = conn.execute(
                 "SELECT COUNT(*) FROM chunk c JOIN room r ON r.room_id = c.room_id "
-                "WHERE r.name = ? AND c.valid_to IS NULL", (_room_for("eval:run:conv-two"),)
+                "WHERE r.name = ? AND c.valid_to IS NULL",
+                (_room_for("eval:run:conv-two"),),
             ).fetchone()[0]
         assert count == 2
 
@@ -396,9 +401,7 @@ class TestSearchContract:
             session_id="eval:run:sample-q",
             contents=["The meeting is at 3pm on Tuesday in the small room."],
         )
-        response = _search(
-            aml_client, user_id="eval:run:conv-q", query="when is the meeting"
-        )
+        response = _search(aml_client, user_id="eval:run:conv-q", query="when is the meeting")
         records = response.json()["data"]
         assert records, "evidence must be returned"
         for record in records:
@@ -423,9 +426,7 @@ class TestSearchContract:
         assert "data" in response.json()
 
     def test_search_rejects_bad_top_k(self, aml_client):
-        response = aml_client.post(
-            "/aml/search", json={"query": "q", "user_id": "u", "top_k": 0}
-        )
+        response = aml_client.post("/aml/search", json={"query": "q", "user_id": "u", "top_k": 0})
         assert response.status_code == 400
         response = aml_client.post(
             "/aml/search", json={"query": "q", "user_id": "u", "top_k": 100000}
@@ -445,16 +446,32 @@ class TestSearchContract:
 class TestSampleIsolation:
     def test_one_sample_cannot_retrieve_another(self, aml_client):
         """The core isolation guarantee."""
-        _add(aml_client, request_id="a", user_id="eval:run:conv-a", session_id="eval:run:sample-a", contents=["Alice prefers oat milk."])
-        _add(aml_client, request_id="b", user_id="eval:run:conv-b", session_id="eval:run:sample-b", contents=["Bob prefers soy milk."])
+        _add(
+            aml_client,
+            request_id="a",
+            user_id="eval:run:conv-a",
+            session_id="eval:run:sample-a",
+            contents=["Alice prefers oat milk."],
+        )
+        _add(
+            aml_client,
+            request_id="b",
+            user_id="eval:run:conv-b",
+            session_id="eval:run:sample-b",
+            contents=["Bob prefers soy milk."],
+        )
 
-        from_a = _search(aml_client, user_id="eval:run:conv-a", query="milk preference").json()["data"]
+        from_a = _search(aml_client, user_id="eval:run:conv-a", query="milk preference").json()[
+            "data"
+        ]
         contents = [record["content"] for record in from_a]
         assert contents, "the sample must retrieve its own memory"
         assert all("Alice" in text for text in contents), "no foreign sample may appear"
         assert not any("Bob" in text for text in contents)
 
-        from_b = _search(aml_client, user_id="eval:run:conv-b", query="milk preference").json()["data"]
+        from_b = _search(aml_client, user_id="eval:run:conv-b", query="milk preference").json()[
+            "data"
+        ]
         assert all("Bob" in record["content"] for record in from_b)
 
     def test_identical_text_in_two_samples_stays_separate(self, aml_client):
@@ -506,7 +523,8 @@ class TestSampleIsolation:
         with server_mod._state["pool"].acquire(timeout=5) as conn:
             count = conn.execute(
                 "SELECT COUNT(*) FROM chunk c JOIN room r ON r.room_id = c.room_id "
-                "WHERE r.name = ? AND c.valid_to IS NULL", (_room_for("eval:run:conv-dup"),)
+                "WHERE r.name = ? AND c.valid_to IS NULL",
+                (_room_for("eval:run:conv-dup"),),
             ).fetchone()[0]
         assert count == 1
 
