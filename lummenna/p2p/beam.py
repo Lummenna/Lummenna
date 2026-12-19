@@ -136,6 +136,9 @@ class BeamNode:
                 "Install it with: pip install 'zeroconf>=0.132'"
             )
         self.config = config
+        # P2P Beam is Pro-gated: constructing a node without an entitlement fails
+        # fast instead of silently downgrading replay protection.
+        self.config.assert_licensed("p2p_beam")
         self.service_type = "_lummenna-beam._tcp.local."
         self.peers: dict[str, tuple[str, int]] = {}
         self.device_name = getattr(config, "device_name", socket.gethostname())

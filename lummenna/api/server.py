@@ -902,6 +902,9 @@ async def lifespan(app: FastAPI):
     # here must stop startup rather than fall through to an empty store.
     _restore_store_if_configured()
 
+    # API server lifespan gate — Pro feature
+    _get_config().assert_licensed("api_server")
+
     palace = initialize_palace(_config)
 
     # Connection pool: the first pooled connection runs the full schema setup
@@ -2107,9 +2110,9 @@ def aml_status() -> dict:
     """
     config = _get_config()
     with pooled_conn() as conn:
-        sample_rooms = conn.execute(
-            "SELECT COUNT(*) FROM room WHERE name LIKE 'aml.%'"
-        ).fetchone()[0]
+        sample_rooms = conn.execute("SELECT COUNT(*) FROM room WHERE name LIKE 'aml.%'").fetchone()[
+            0
+        ]
         stored = conn.execute(
             "SELECT COUNT(*) FROM chunk c JOIN room r ON r.room_id = c.room_id "
             "WHERE r.name LIKE 'aml.%' AND c.valid_to IS NULL"

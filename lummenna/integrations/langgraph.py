@@ -99,6 +99,9 @@ class LummennaCheckpointSaver(_LummennaSaverBase):
         config: LummennaConfig | None = None,
         room: str = ROOM_NAME,
     ) -> None:
+        # LangGraph checkpoint gate — Pro feature
+        if config is not None:
+            config.assert_licensed("langgraph_checkpointer")
         self.config = config or LummennaConfig()
         self.room = room
         self._conn: Any = None

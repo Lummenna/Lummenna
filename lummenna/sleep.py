@@ -27,6 +27,8 @@ class SleepScheduler:
     """Background scheduler that runs consolidation during idle periods."""
 
     def __init__(self, config: LummennaConfig):
+        # Background scheduler gate — Pro feature
+        config.assert_licensed("background_scheduler")
         try:
             from apscheduler.schedulers.background import BackgroundScheduler
             from apscheduler.triggers.cron import CronTrigger
@@ -251,9 +253,7 @@ class SleepScheduler:
                 # Rule 2). A deployment with nothing stored never calls it.
                 from lummenna.aml import purge_expired_samples
 
-                purged = purge_expired_samples(
-                    conn, max_age_days=self.config.aml_purge_days
-                )
+                purged = purge_expired_samples(conn, max_age_days=self.config.aml_purge_days)
                 if purged:
                     logger.warning("aml_retention_swept", purged=purged)
             except Exception as exc:

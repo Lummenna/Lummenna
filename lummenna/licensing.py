@@ -83,6 +83,11 @@ PRO_FEATURES: dict[str, str] = {
         "Advanced P2P: live encryption/signing key-rotation + durable "
         "(restart-surviving) replay-nonce store (P6)"
     ),
+    # Built + gated in code:
+    "api_server": "API server lifespan: requires Pro license for /v1/* endpoints",
+    "p2p_beam": "Advanced P2P beam: requires Pro license for BeamNode construction and P2P operations",
+    "langgraph_checkpointer": "LangGraph checkpoint saver: requires Pro license for LummennaCheckpointSaver",
+    "background_scheduler": "Background scheduler (APScheduler): requires Pro license for daemon/background operations",
     # Non-code commercial entitlements (support/release commitments, not a code
     # path — legitimately flag-only, granted by license, never a stub in code):
     "priority_support": "Priority support + SLA (V5)",

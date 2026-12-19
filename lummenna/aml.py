@@ -374,7 +374,9 @@ class AmlWriter:
         order.
         """
         if source_type not in SOURCE_TYPES:
-            raise ValueError(f"source_type must be one of {sorted(SOURCE_TYPES)}, got {source_type!r}")
+            raise ValueError(
+                f"source_type must be one of {sorted(SOURCE_TYPES)}, got {source_type!r}"
+            )
 
         from lummenna.force.mnemonic.store import (
             _get_lexical_channel,
@@ -449,7 +451,9 @@ class AmlWriter:
         if row is not None:
             return int(row[0])
         try:
-            cur = self.conn.execute("INSERT INTO locus(room_id, name) VALUES (?,?)", (room_id, name))
+            cur = self.conn.execute(
+                "INSERT INTO locus(room_id, name) VALUES (?,?)", (room_id, name)
+            )
             return int(cur.lastrowid or 0)
         except sqlite3.IntegrityError:
             row = self.conn.execute(
@@ -631,9 +635,7 @@ def purge_expired_samples(conn: sqlite3.Connection, max_age_days: int) -> int:
         for (chunk_id,) in rows:
             _erase_chunk(conn, int(chunk_id))
             purged += 1
-        still_present = conn.execute(
-            "SELECT 1 FROM chunk WHERE room_id = ?", (room_id,)
-        ).fetchone()
+        still_present = conn.execute("SELECT 1 FROM chunk WHERE room_id = ?", (room_id,)).fetchone()
         if still_present is None:
             conn.execute("DELETE FROM locus WHERE room_id = ?", (room_id,))
             conn.execute("DELETE FROM room WHERE room_id = ?", (room_id,))

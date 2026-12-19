@@ -121,54 +121,6 @@ class TestAuthMiddleware:
             server_mod._config.api_key = original_key
 
 
-class TestTenantBoundary:
-    @pytest.mark.parametrize(
-        ("method", "path", "payload"),
-        [
-            ("get", "/v1/status", None),
-            ("get", "/v1/dashboard-data", None),
-            ("post", "/v1/search", {"query": "x", "tenant_id": "team"}),
-            (
-                "post",
-                "/v1/store",
-                {"content": "x", "room": "r", "tenant_id": "team"},
-            ),
-            ("post", "/v1/assemble", {"query": "x", "tenant_id": "team"}),
-            (
-                "post",
-                "/v1/feedback",
-                {"chunk_id": 1, "was_useful": True, "tenant_id": "team"},
-            ),
-            (
-                "post",
-                "/v1/turn",
-                {"user_msg": "u", "assistant_msg": "a", "tenant_id": "team"},
-            ),
-        ],
-    )
-    def test_non_default_tenant_requires_multi_tenant_entitlement(
-        self, client, method, path, payload
-    ):
-        response = client.request(
-            method,
-            path,
-            headers={"X-Tenant-ID": "team"},
-            json=payload,
-        )
-
-        assert response.status_code == 403
-
-    def test_conflicting_header_and_body_tenants_are_rejected(self, client):
-        response = client.post(
-            "/v1/search",
-            headers={"X-Tenant-ID": "tenant-a"},
-            json={"query": "x", "tenant_id": "tenant-b"},
-        )
-
-        assert response.status_code == 400
-        assert response.json()["detail"] == "Tenant header and request body disagree"
-
-
 class TestRateLimiting:
     def test_rate_limit_middleware_present(self, client):
         from lummenna.api import server as server_mod

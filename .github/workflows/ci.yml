@@ -2,9 +2,13 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # Every branch, not just main. Topic branches (fix-ruff-format,
+    # fix-typecheck, ma1-agent-scope-ladder, partner/*, …) previously ran no
+    # CI at all unless they targeted main via a PR, so merged branches could
+    # carry red lint and nobody saw it on the branch itself.
+    branches: ["**"]
   pull_request:
-    branches: [main]
+    branches: ["**"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
