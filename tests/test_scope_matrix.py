@@ -123,13 +123,48 @@ CONTENT_SHARED = "release schedule consensus"
 READ_MATRIX: list[tuple[str, str, str, str, bool, str]] = [
     (AGENT_A, ROOM_PRIVATE, "agent_private", AGENT_A, True, "author reads own private note"),
     (AGENT_B, ROOM_PRIVATE, "agent_private", AGENT_B, True, "second author reads own private note"),
-    (AGENT_A, ROOM_PRIVATE, "agent_private", AGENT_B, False, "peer cannot read another agent's private note"),
-    (AGENT_A, ROOM_SHARED, "agent_private", AGENT_B, False, "private note inside shared room stays private"),
+    (
+        AGENT_A,
+        ROOM_PRIVATE,
+        "agent_private",
+        AGENT_B,
+        False,
+        "peer cannot read another agent's private note",
+    ),
+    (
+        AGENT_A,
+        ROOM_SHARED,
+        "agent_private",
+        AGENT_B,
+        False,
+        "private note inside shared room stays private",
+    ),
     (AGENT_A, ROOM_SHARED, "room_shared", AGENT_A, True, "owner reads own room-shared chunk"),
     (AGENT_A, ROOM_SHARED, "room_shared", AGENT_B, True, "read member reads room-shared chunk"),
-    (AGENT_A, ROOM_SHARED, "room_shared", AGENT_C, False, "non-member cannot read room-shared chunk"),
-    (AGENT_A, ROOM_SHARED, "tenant_shared", AGENT_B, True, "tenant-shared chunk readable inside tenant"),
-    (AGENT_C, ROOM_PRIVATE, "agent_private", LEGACY_AGENT, False, "legacy principal cannot read a named agent's private note"),
+    (
+        AGENT_A,
+        ROOM_SHARED,
+        "room_shared",
+        AGENT_C,
+        False,
+        "non-member cannot read room-shared chunk",
+    ),
+    (
+        AGENT_A,
+        ROOM_SHARED,
+        "tenant_shared",
+        AGENT_B,
+        True,
+        "tenant-shared chunk readable inside tenant",
+    ),
+    (
+        AGENT_C,
+        ROOM_PRIVATE,
+        "agent_private",
+        LEGACY_AGENT,
+        False,
+        "legacy principal cannot read a named agent's private note",
+    ),
 ]
 
 
@@ -224,7 +259,9 @@ def _visible_chunk_ids(conn: sqlite3.Connection, principal: AgentPrincipal) -> s
     return {row["chunk_id"] for row in rows}
 
 
-def _direct_read(conn: sqlite3.Connection, principal: AgentPrincipal, chunk_id: int) -> list[sqlite3.Row]:
+def _direct_read(
+    conn: sqlite3.Connection, principal: AgentPrincipal, chunk_id: int
+) -> list[sqlite3.Row]:
     """Read one chunk by id through the predicate — the IDOR-shape call."""
     predicate = readable_chunk_ids_sql(principal)
     # noqa: guardrail — predicate is first-party contract SQL; chunk_id stays a bound parameter
@@ -246,7 +283,9 @@ def _fts_ids(conn: sqlite3.Connection, principal: AgentPrincipal, query: str) ->
     return {row["chunk_id"] for row in rows}
 
 
-def _principal(conn: sqlite3.Connection, agent_id: str | None, tenant_id: str = TENANT_DEFAULT) -> AgentPrincipal:
+def _principal(
+    conn: sqlite3.Connection, agent_id: str | None, tenant_id: str = TENANT_DEFAULT
+) -> AgentPrincipal:
     return resolve_principal(conn, agent_id, tenant_id)
 
 
@@ -284,20 +323,36 @@ def fleet(ma1_db):
     _grant(conn, AGENT_B, shared_room, "read")
     # A private note (own room).
     _insert_chunk(
-        conn, room_id=private_room, agent_id=AGENT_A, visibility="agent_private", content=CONTENT_PRIVATE
+        conn,
+        room_id=private_room,
+        agent_id=AGENT_A,
+        visibility="agent_private",
+        content=CONTENT_PRIVATE,
     )
     # B private note (own room) — proves per-agent isolation, not per-room.
     _insert_chunk(
-        conn, room_id=private_room, agent_id=AGENT_B, visibility="agent_private", content="beta only note"
+        conn,
+        room_id=private_room,
+        agent_id=AGENT_B,
+        visibility="agent_private",
+        content="beta only note",
     )
     # C private note placed in A's room — a private write needs no membership
     # (ADR D3), and it seeds the legacy-principal isolation matrix row.
     _insert_chunk(
-        conn, room_id=private_room, agent_id=AGENT_C, visibility="agent_private", content="gamma only note"
+        conn,
+        room_id=private_room,
+        agent_id=AGENT_C,
+        visibility="agent_private",
+        content="gamma only note",
     )
     # Room-shared chunk in the shared room.
     _insert_chunk(
-        conn, room_id=shared_room, agent_id=AGENT_A, visibility="room_shared", content=CONTENT_SHARED
+        conn,
+        room_id=shared_room,
+        agent_id=AGENT_A,
+        visibility="room_shared",
+        content=CONTENT_SHARED,
     )
     # Private note placed inside the shared room — stays invisible to members.
     _insert_chunk(
@@ -311,7 +366,11 @@ def fleet(ma1_db):
     )
     # Tenant-shared chunk.
     _insert_chunk(
-        conn, room_id=shared_room, agent_id=AGENT_A, visibility="tenant_shared", content="org policy note"
+        conn,
+        room_id=shared_room,
+        agent_id=AGENT_A,
+        visibility="tenant_shared",
+        content="org policy note",
     )
     # Legacy backfill sanity: the seeded sentinel must exist after migration.
     row = conn.execute("SELECT agent_id FROM agent WHERE agent_id = ?", (LEGACY_AGENT,)).fetchone()
@@ -342,7 +401,7 @@ def legacy_v1_conn():
         "CREATE TABLE IF NOT EXISTS feedback_log (feedback_id INTEGER PRIMARY KEY, chunk_id INTEGER NOT NULL REFERENCES chunk(chunk_id), user_id TEXT DEFAULT 'default', positive INTEGER NOT NULL CHECK(positive IN (0,1)), feedback_type TEXT DEFAULT 'implicit', session_id TEXT, turn_id TEXT, created_at INTEGER DEFAULT (unixepoch()))"
     )
     # schema.sql *is* version 1; numbered migrations start at 0002 (see
-# tests/test_migrations.py, which also starts its walk at user_version = 1).
+    # tests/test_migrations.py, which also starts its walk at user_version = 1).
     # The FTS5 external-content bridge every real store carries (schema.sql); a
     # hand-built v1 shape must include it or the MA-1 migration has nothing to
     # re-sync.
@@ -378,9 +437,12 @@ def test_ma1_migration_lands_schema_shape(ma1_db):
         row["name"] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
     }, "migration 0008 must create the agent table"
     chunk_columns = set(_columns(conn, "chunk"))
-    assert {"agent_id", "run_id", "on_behalf_of", "visibility"} <= chunk_columns, (
-        f"chunk is missing write-time binding columns; has {sorted(chunk_columns)}"
-    )
+    assert {
+        "agent_id",
+        "run_id",
+        "on_behalf_of",
+        "visibility",
+    } <= chunk_columns, f"chunk is missing write-time binding columns; has {sorted(chunk_columns)}"
     room_columns = set(_columns(conn, "room"))
     assert "owner_agent_id" in room_columns, "room must carry owner_agent_id"
     assert {"agent_id", "room_id", "permission"} <= set(_columns(conn, "room_membership"))
@@ -410,17 +472,19 @@ def test_legacy_corpus_backfills_on_rc1_upgrade(memory_db):
     conn = memory_db
     # A pre-MA-1 chunk, written with the 1.0.1rc1 write path (no principal args).
     legacy_chunk_id = store_memory(conn, content="pre-upgrade note", room_name="preferences")
-    assert get_current_version(conn) < MA1_SCHEMA_VERSION, (
-        "precondition: the store predates migration 0008"
-    )
+    assert (
+        get_current_version(conn) < MA1_SCHEMA_VERSION
+    ), "precondition: the store predates migration 0008"
     migrate(conn, target_version=MA1_SCHEMA_VERSION)
     row = conn.execute(
         "SELECT agent_id, visibility FROM chunk WHERE chunk_id = ?", (legacy_chunk_id,)
     ).fetchone()
-    assert row["agent_id"] == LEGACY_AGENT, f"backfill must attribute legacy rows; got {row['agent_id']!r}"
-    assert row["visibility"] == "agent_private", (
-        f"backfill default visibility must be agent_private; got {row['visibility']!r}"
-    )
+    assert (
+        row["agent_id"] == LEGACY_AGENT
+    ), f"backfill must attribute legacy rows; got {row['agent_id']!r}"
+    assert (
+        row["visibility"] == "agent_private"
+    ), f"backfill default visibility must be agent_private; got {row['visibility']!r}"
 
 
 def test_full_walk_from_v1_backfills(legacy_v1_conn):
@@ -428,7 +492,9 @@ def test_full_walk_from_v1_backfills(legacy_v1_conn):
     conn = legacy_v1_conn
     migrate(conn, target_version=MA1_SCHEMA_VERSION)
     assert get_current_version(conn) == MA1_SCHEMA_VERSION
-    rows = conn.execute("SELECT chunk_id, agent_id, visibility FROM chunk ORDER BY chunk_id").fetchall()
+    rows = conn.execute(
+        "SELECT chunk_id, agent_id, visibility FROM chunk ORDER BY chunk_id"
+    ).fetchall()
     assert len(rows) == 2
     for row in rows:
         assert row["agent_id"] == LEGACY_AGENT
@@ -490,49 +556,49 @@ def test_resolve_principal_is_tenant_scoped(fleet):
 
 
 def test_private_write_allowed_without_membership(fleet):
-    room_id = fleet.execute(
-        "SELECT room_id FROM room WHERE name = ?", (ROOM_SHARED,)
-    ).fetchone()["room_id"]
+    room_id = fleet.execute("SELECT room_id FROM room WHERE name = ?", (ROOM_SHARED,)).fetchone()[
+        "room_id"
+    ]
     # C has no membership on team-room; a private note needs no grant at all.
     authorize_write(fleet, _principal(fleet, AGENT_C), room_id, "agent_private")
 
 
 def test_owner_may_write_room_shared(fleet):
-    room_id = fleet.execute(
-        "SELECT room_id FROM room WHERE name = ?", (ROOM_SHARED,)
-    ).fetchone()["room_id"]
+    room_id = fleet.execute("SELECT room_id FROM room WHERE name = ?", (ROOM_SHARED,)).fetchone()[
+        "room_id"
+    ]
     authorize_write(fleet, _principal(fleet, AGENT_A), room_id, "room_shared")
 
 
 def test_write_member_may_write_room_shared(fleet):
-    room_id = fleet.execute(
-        "SELECT room_id FROM room WHERE name = ?", (ROOM_SHARED,)
-    ).fetchone()["room_id"]
+    room_id = fleet.execute("SELECT room_id FROM room WHERE name = ?", (ROOM_SHARED,)).fetchone()[
+        "room_id"
+    ]
     _grant(fleet, AGENT_B, room_id, "write")
     fleet.commit()
     authorize_write(fleet, _principal(fleet, AGENT_B), room_id, "room_shared")
 
 
 def test_read_member_denied_room_shared_write(fleet):
-    room_id = fleet.execute(
-        "SELECT room_id FROM room WHERE name = ?", (ROOM_SHARED,)
-    ).fetchone()["room_id"]
+    room_id = fleet.execute("SELECT room_id FROM room WHERE name = ?", (ROOM_SHARED,)).fetchone()[
+        "room_id"
+    ]
     with pytest.raises(ScopeDeniedError):
         authorize_write(fleet, _principal(fleet, AGENT_B), room_id, "room_shared")
 
 
 def test_non_member_denied_room_shared_write(fleet):
-    room_id = fleet.execute(
-        "SELECT room_id FROM room WHERE name = ?", (ROOM_SHARED,)
-    ).fetchone()["room_id"]
+    room_id = fleet.execute("SELECT room_id FROM room WHERE name = ?", (ROOM_SHARED,)).fetchone()[
+        "room_id"
+    ]
     with pytest.raises(ScopeDeniedError):
         authorize_write(fleet, _principal(fleet, AGENT_C), room_id, "room_shared")
 
 
 def test_tenant_shared_write_reserved_to_room_owner(fleet):
-    room_id = fleet.execute(
-        "SELECT room_id FROM room WHERE name = ?", (ROOM_SHARED,)
-    ).fetchone()["room_id"]
+    room_id = fleet.execute("SELECT room_id FROM room WHERE name = ?", (ROOM_SHARED,)).fetchone()[
+        "room_id"
+    ]
     _grant(fleet, AGENT_B, room_id, "write")
     fleet.commit()
     authorize_write(fleet, _principal(fleet, AGENT_A), room_id, "tenant_shared")
@@ -543,9 +609,9 @@ def test_tenant_shared_write_reserved_to_room_owner(fleet):
 def test_disabled_agent_denied_all_writes(fleet):
     fleet.execute("UPDATE agent SET status = 'disabled' WHERE agent_id = ?", (AGENT_A,))
     fleet.commit()
-    room_id = fleet.execute(
-        "SELECT room_id FROM room WHERE name = ?", (ROOM_SHARED,)
-    ).fetchone()["room_id"]
+    room_id = fleet.execute("SELECT room_id FROM room WHERE name = ?", (ROOM_SHARED,)).fetchone()[
+        "room_id"
+    ]
     with pytest.raises(ScopeDeniedError):
         authorize_write(fleet, _principal(fleet, AGENT_A), room_id, "agent_private")
     with pytest.raises(ScopeDeniedError):
@@ -554,9 +620,9 @@ def test_disabled_agent_denied_all_writes(fleet):
 
 def test_denied_write_emits_audit_row(fleet):
     """ADR D6: a denial is explicit AND auditable."""
-    room_id = fleet.execute(
-        "SELECT room_id FROM room WHERE name = ?", (ROOM_SHARED,)
-    ).fetchone()["room_id"]
+    room_id = fleet.execute("SELECT room_id FROM room WHERE name = ?", (ROOM_SHARED,)).fetchone()[
+        "room_id"
+    ]
     with pytest.raises(ScopeDeniedError):
         authorize_write(fleet, _principal(fleet, AGENT_C), room_id, "room_shared")
     row = fleet.execute(
@@ -586,7 +652,9 @@ def test_read_ladder_matrix(fleet, author, room_name, visibility, reader, expect
         " ORDER BY c.chunk_id LIMIT 1",
         (author, visibility, room_name),
     ).fetchone()
-    assert row is not None, f"seed missing for case: author={author} room={room_name} vis={visibility}"
+    assert (
+        row is not None
+    ), f"seed missing for case: author={author} room={room_name} vis={visibility}"
     principal = _principal(conn, reader)
     visible = _visible_chunk_ids(conn, principal)
     assert (row["chunk_id"] in visible) is expected, (
@@ -603,10 +671,12 @@ def test_direct_id_read_is_scope_checked(fleet):
         (AGENT_A,),
     ).fetchone()
     private_id = row["chunk_id"]
-    assert _direct_read(fleet, _principal(fleet, AGENT_A), private_id), "author must read own chunk by id"
-    assert not _direct_read(fleet, _principal(fleet, AGENT_B), private_id), (
-        "peer must get nothing from a direct id read of another agent's private chunk"
-    )
+    assert _direct_read(
+        fleet, _principal(fleet, AGENT_A), private_id
+    ), "author must read own chunk by id"
+    assert not _direct_read(
+        fleet, _principal(fleet, AGENT_B), private_id
+    ), "peer must get nothing from a direct id read of another agent's private chunk"
     assert not _direct_read(fleet, _principal(fleet, AGENT_C), private_id)
 
 
@@ -619,9 +689,9 @@ def test_predicate_excludes_disabled_agent(fleet):
         (AGENT_B,),
     ).fetchone()
     assert row is not None
-    assert not _visible_chunk_ids(fleet, _principal(fleet, AGENT_B)), (
-        "a disabled agent must see nothing, including its own prior notes"
-    )
+    assert not _visible_chunk_ids(
+        fleet, _principal(fleet, AGENT_B)
+    ), "a disabled agent must see nothing, including its own prior notes"
 
 
 def test_legacy_principal_sees_full_legacy_corpus(legacy_v1_conn):
@@ -631,17 +701,21 @@ def test_legacy_principal_sees_full_legacy_corpus(legacy_v1_conn):
     principal = _principal(conn, None)
     visible = _visible_chunk_ids(conn, principal)
     all_ids = {row["chunk_id"] for row in conn.execute("SELECT chunk_id FROM chunk")}
-    assert visible == all_ids, "the legacy principal must retain full visibility of the pre-MA-1 corpus"
+    assert (
+        visible == all_ids
+    ), "the legacy principal must retain full visibility of the pre-MA-1 corpus"
 
 
 def test_cross_tenant_read_denied(fleet):
     """Tenant is the ceiling; the predicate never crosses it."""
     _create_agent(fleet, AGENT_T1, tenant_id=TENANT_T1, name="Acme worker")
-    foreign_room = _create_room(
-        fleet, "acme-room", owner_agent_id=AGENT_T1, tenant_id=TENANT_T1
-    )
+    foreign_room = _create_room(fleet, "acme-room", owner_agent_id=AGENT_T1, tenant_id=TENANT_T1)
     _insert_chunk(
-        fleet, room_id=foreign_room, agent_id=AGENT_T1, visibility="tenant_shared", content="acme secret"
+        fleet,
+        room_id=foreign_room,
+        agent_id=AGENT_T1,
+        visibility="tenant_shared",
+        content="acme secret",
     )
     fleet.commit()
     default_principal = _principal(fleet, AGENT_A, TENANT_DEFAULT)
@@ -651,7 +725,9 @@ def test_cross_tenant_read_denied(fleet):
         for row in fleet.execute("SELECT chunk_id FROM chunk WHERE agent_id = ?", (AGENT_T1,))
     }
     assert foreign_ids, "precondition: the foreign tenant has chunks"
-    assert not (visible & foreign_ids), "a default-tenant principal must never see another tenant's chunks"
+    assert not (
+        visible & foreign_ids
+    ), "a default-tenant principal must never see another tenant's chunks"
 
 
 # --------------------------------------------------------------------------- #
@@ -706,7 +782,9 @@ def test_store_memory_binds_principal_and_visibility(fleet):
     assert row["agent_id"] == AGENT_A
     assert row["visibility"] == "room_shared"
     principal = _principal(fleet, AGENT_B)
-    assert chunk_id in _visible_chunk_ids(fleet, principal), "a read member must see the shared write"
+    assert chunk_id in _visible_chunk_ids(
+        fleet, principal
+    ), "a read member must see the shared write"
 
 
 def test_store_memory_without_principal_uses_legacy_default(fleet):

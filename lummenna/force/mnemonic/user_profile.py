@@ -77,3 +77,32 @@ def update_vm_weights(conn: sqlite3.Connection, user_id: str, weights: dict) -> 
            ON CONFLICT(user_id) DO UPDATE SET vm_weights_json=excluded.vm_weights_json""",
         (user_id, weights_json),
     )
+
+
+def get_vm_weights(conn: sqlite3.Connection, user_id: str = "default") -> dict:
+    """Return the stored V(m) weights for *user_id*, or ``{}`` if none are set.
+
+    A row created before learning (or a legacy row whose ``vm_weights_json`` is
+    NULL) yields ``{}`` rather than a stale or invented weight set; callers
+    merge it over the documented defaults, which is exactly what
+    ``compute_vm`` does with its ``user_weights`` parameter. That keeps the
+    learned-weights read path indistinguishable from the cold-start path except
+    that the learned values win.
+    """
+    row = conn.execute(
+        "SELECT vm_weights_json FROM user_profile WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()
+    if row is None:
+        return {}
+    raw = row[0]
+    if not raw:
+        return {}
+    try:
+        decoded = json.loads(raw)
+    except (ValueError, TypeError):
+        # A corrupt column must not crash the write path on every store.
+        return {}
+    if not isinstance(decoded, dict):
+        return {}
+    return decoded

@@ -127,9 +127,9 @@ class TestCodeContract:
 
     def test_family_prefix_matches_family_error(self):
         for prefix, leaf in PREFIX_EXPECTATIONS.items():
-            assert globals()[leaf].code.startswith(prefix), (
-                f"{leaf}.code={globals()[leaf].code!r} does not use the {prefix} family prefix"
-            )
+            assert globals()[leaf].code.startswith(
+                prefix
+            ), f"{leaf}.code={globals()[leaf].code!r} does not use the {prefix} family prefix"
 
 
 class TestFamilyHierarchy:

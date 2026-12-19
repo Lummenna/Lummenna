@@ -111,6 +111,19 @@ class LummennaConfig(BaseSettings):
     # configuration can produce a summary the store would reject. Bounded at
     # [500, 20000].
     agent_session_digest_chars: int = 6000
+    # Targeted online learning over session feedback (V(m) weight calibration,
+    # lummenna.force.mnemonic.online_learning). A live session applies one
+    # bounded SGD step per signal; the idle cycle replays each due session's
+    # own feedback so a session that ended without a per-turn step is still
+    # learned from. Bounded at [0, 200]: 0 disables the idle replay entirely
+    # (the live per-turn path still runs), a small value keeps an idle window
+    # to at most that many per-user weight writes.
+    agent_session_learning_max_sessions: int = 20
+    # Per-step magnitude for the online SGD update over the seven V(m) factor
+    # weights. Bounded at (0, 1]: raises it to learn faster from each signal at
+    # the cost of stability, lowers it for the opposite. 0 is invalid because a
+    # zero step would make the learning pass a silent no-op.
+    agent_session_learning_rate: float = 0.05
     # P2P Beam bind address. All-interfaces is intentional here: Beam exists
     # solely to share memories across a trusted LAN, is opt-in (a Beam
     # listener must be explicitly started), and every frame is
@@ -141,6 +154,24 @@ class LummennaConfig(BaseSettings):
     tenant_max_active_chunks: int = 0
     allowed_origins: str = "http://localhost:8000,http://localhost:8848"
     request_max_size_bytes: int = 1_048_576
+    # Opt-in switch for the Agent Memory Leaderboard (AML) Add/Search
+    # compatibility surface (lummenna.aml). Off by default: enabling it serves
+    # a public, unauthenticated-by-default contract on /aml/*, which is only
+    # appropriate when an external evaluator is actually calling it. When it is
+    # on, the two knobs below decide where evaluation data may come from and
+    # how long it is retained.
+    aml_enabled: bool = False
+    # Comma-separated exact-match Eval Keys the /aml/* endpoints accept
+    # (LUMMENNA_AML_EVAL_KEYS). Empty means "no key required", which is only
+    # safe behind a network policy that restricts callers to the evaluator;
+    # a published endpoint with no key is an open write proxy.
+    aml_eval_keys: str = ""
+    # Days after which an AML sample's stored memories are purged from the
+    # palace (LUMMENNA_AML_PURGE_DAYS). Agents Memory Leaderboard's contract
+    # requires evaluation data be deleted within 30 days of the run; 30 is the
+    # ceiling, not a suggestion. Set 0 to disable automatic purging (only
+    # acceptable when a run never stores anything).
+    aml_purge_days: int = 30
     pii_detection_enabled: bool = True
     pii_redaction_mode: Literal["block", "redact", "hash"] = "redact"
     pii_custom_patterns: str = ""

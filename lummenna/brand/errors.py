@@ -258,7 +258,6 @@ class SeatLimitError(LicenseError):
         self.current = current
 
 
-
 class TenantQuotaError(LummennaError):
     """A write would push a tenant past its configured active-chunk quota.
 

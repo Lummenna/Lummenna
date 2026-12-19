@@ -43,7 +43,12 @@ class TestKeywordRules:
 
     @pytest.mark.parametrize(
         "query",
-        ["is this connected to the plan", "is it related to the schema", "linked accounts here", "the relation is unclear"],
+        [
+            "is this connected to the plan",
+            "is it related to the schema",
+            "linked accounts here",
+            "the relation is unclear",
+        ],
     )
     def test_relational_prefixes(self, router, query):
         assert router.classify(query) == "relational"
@@ -101,9 +106,7 @@ class TestTrainAndPersist:
 
         reloaded = IntentRouter(model_path=str(path))
         assert reloaded.get_trained_labels() == ["factual", "temporal"]
-        assert np.array_equal(
-            reloaded.lr_coef, np.array(json.loads(path.read_text())["coef"])
-        )
+        assert np.array_equal(reloaded.lr_coef, np.array(json.loads(path.read_text())["coef"]))
 
     def test_classify_with_embedding_uses_trained_weights(self, router):
         X, y = self._two_class_data()

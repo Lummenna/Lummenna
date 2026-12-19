@@ -5,7 +5,6 @@ cycle that the agentic agent runs on every turn: empty inputs, budget pressure,
 tenant isolation, weight learning, and knowledge accounting.
 """
 
-
 import pytest
 
 from lummenna.brand.errors import BudgetExceededError, FeedbackLogError

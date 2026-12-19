@@ -356,6 +356,26 @@ def store_memory(
     vector_channel = _get_vector_channel(conn, config) if embedding is not None else None
     lexical_channel = _get_lexical_channel(conn)
 
+    # The learned per-user weights are the point of the feedback loop, so they
+    # are resolved at the write boundary: an explicit ``vm_weights`` wins (a
+    # caller that wants to override the profile), otherwise the stored profile
+    # weights are loaded. A missing profile, a NULL/absent ``vm_weights_json``
+    # (legacy rows), or a corrupt blob all yield ``{}`` and fall through to
+    # ``DEFAULT_WEIGHTS`` in ``compute_vm`` — identical to the pre-read-path
+    # result, never an invented weight.
+    resolved_weights = vm_weights
+    if resolved_weights is None:
+        from lummenna.force.mnemonic.user_profile import get_vm_weights
+
+        # ``store_memory`` is a module-level API with no ``user_id`` parameter,
+        # so it can only resolve the store's primary profile (``default``).
+        # Scoped callers that learn under their own user id — notably
+        # ``ConversationMemory`` — pass ``vm_weights`` explicitly, and that
+        # override still wins over this read.
+        stored = get_vm_weights(conn, "default")
+        if stored:
+            resolved_weights = stored
+
     with conn:
         # 1. Resolve room
         if has_tenant:
@@ -411,9 +431,7 @@ def store_memory(
                     (tenant_id,),
                 ).fetchone()
             else:
-                row = conn.execute(
-                    "SELECT COUNT(*) FROM chunk WHERE valid_to IS NULL"
-                ).fetchone()
+                row = conn.execute("SELECT COUNT(*) FROM chunk WHERE valid_to IS NULL").fetchone()
             current = int(row[0]) if row else 0
             if current >= limit:
                 from lummenna.brand.errors import TenantQuotaError
@@ -424,7 +442,7 @@ def store_memory(
         locus_id = _resolve_locus(conn, room_id, locus_name, embedding, tenant_id, has_tenant)
 
         # 4. Compute V(m)
-        vm_score, vm_factors = compute_vm(content, vm_weights, source_type)
+        vm_score, vm_factors = compute_vm(content, resolved_weights, source_type)
 
         # 5. Insert chunk
         if has_tenant:

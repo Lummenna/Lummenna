@@ -229,7 +229,9 @@ def test_sleep_cycle_checkpoint_survives_stage_failure(scheduler):
         patch("lummenna.sleep.run_consolidation_pass"),
         patch("lummenna.data.schema._enforce_permissions"),
         patch("lummenna.sleep.psutil.sensors_battery", return_value=None),
-        patch("lummenna.sleep.AgentSessionStore") if False else patch.object(
+        patch("lummenna.sleep.AgentSessionStore")
+        if False
+        else patch.object(
             __import__("lummenna.sessions", fromlist=["AgentSessionStore"]).AgentSessionStore,
             "autonomous_checkpoint",
             side_effect=RuntimeError("boom"),
@@ -263,7 +265,9 @@ def test_sweep_runs_before_checkpoint_so_lapsed_work_is_not_resurrected(schedule
         )
         store.append_turn(session.session_id, role="user", chunk_id=cur.lastrowid)
         # Lapsed TTL *and* idle: the two conditions the ordering decides between.
-        conn.execute("UPDATE agent_session SET expires_at = 1 WHERE session_id = ?", (session.session_id,))
+        conn.execute(
+            "UPDATE agent_session SET expires_at = 1 WHERE session_id = ?", (session.session_id,)
+        )
         conn.commit()
     finally:
         conn.close()

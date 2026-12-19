@@ -122,8 +122,10 @@ Token budget enforcement:
 4. Fail-fast with `BudgetExceededError` if nothing fits
 
 ### 3.7 Feedback Loop
-- `feedback_log` table tracks explicit (`lummenna_feedback`), implicit (via `lummenna_turn`), and repair feedback
-- V(m) weights are retrained when feedback count reaches 5
+- `feedback_log` table tracks explicit (`lummenna_feedback`), implicit (via `lummenna_turn`), and repair feedback. Rows logged during an agent session also carry `session_id`/`turn_id`, so a signal can be attributed to the session that produced it.
+- Batch re-fit: when a user's feedback reaches 10 rows, `learn_weights_from_feedback` re-optimises all seven V(m) weights with SciPy Nelder-Mead and stores them in `user_profile.vm_weights_json`. Below that threshold the cold-start defaults are used.
+- Targeted online learning: one bounded SGD step per signal, scoped to the chunk and the session that produced it. Runs live during a session (`ConversationMemory.learn_online`) and replays a session's own feedback when that session ends (`consolidate_session`, `lummenna session consolidate`, `POST /v1/sessions/{id}/consolidate`, `lummenna_session_consolidate`). It needs no SciPy and no minimum row count, so it works on the request path.
+- The learned weights are read back on the store path, so subsequent chunks are scored with them.
 - Search Repair Loop (`lummenna/repair.py`) self-heals: empty results widen `a`, budget exceeded degrades `r`, low confidence widens `a`
 
 ---

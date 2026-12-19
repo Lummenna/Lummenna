@@ -93,14 +93,21 @@ TopK = Annotated[int, Field(ge=1, le=50)]
 # actionable message rather than as a not-found from SQL.
 SessionIdStr = Annotated[
     str,
-    StringConstraints(strip_whitespace=True, min_length=36, max_length=64, pattern=r"^ses_[0-9a-f]{32}$"),
+    StringConstraints(
+        strip_whitespace=True, min_length=36, max_length=64, pattern=r"^ses_[0-9a-f]{32}$"
+    ),
 ]
 
 # Agent-supplied identifiers for session attribution. Character-closed and
 # bounded for the same reason as room/locus names.
 AgentIdStr = Annotated[
     str,
-    StringConstraints(strip_whitespace=True, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:@/\-]{0,127}$"),
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:@/\-]{0,127}$",
+    ),
 ]
 
 # Closed sets re-exported from lummenna.sessions so the MCP boundary validates
@@ -147,9 +154,7 @@ class TurnInput(_StrictModel):
     assistant_msg: ContentStr
     room: NameStr = "conversations"
     # Optional agent session to record the turn in (lummenna.sessions).
-    session_id: str | None = Field(
-        None, pattern=r"^ses_[0-9a-f]{32}$", max_length=64
-    )
+    session_id: str | None = Field(None, pattern=r"^ses_[0-9a-f]{32}$", max_length=64)
 
 
 class SessionStartInput(_StrictModel):
@@ -531,9 +536,7 @@ async def lummenna_session_start(
     try:
         state = _state(ctx)
         store = AgentSessionStore(state.conn, config=state.config)
-        session = store.create(
-            agent_id=args.agent_id, title=args.title, room=args.room
-        )
+        session = store.create(agent_id=args.agent_id, title=args.title, room=args.room)
         return (
             f"Session started: {session.session_id} "
             f"(agent={session.agent_id}, status={session.status}, "
@@ -659,12 +662,8 @@ async def lummenna_session_turn(
     try:
         state = _state(ctx)
         store = AgentSessionStore(state.conn, config=state.config)
-        turn_number = store.append_turn(
-            args.session_id, role=args.role, chunk_id=args.chunk_id
-        )
-        return (
-            f"Recorded turn {turn_number} ({args.role}) in session {args.session_id}."
-        )
+        turn_number = store.append_turn(args.session_id, role=args.role, chunk_id=args.chunk_id)
+        return f"Recorded turn {turn_number} ({args.role}) in session {args.session_id}."
     except Exception as exc:
         return _tool_error("lummenna_session_turn", exc)
 
@@ -707,23 +706,15 @@ async def lummenna_session_checkpoint(
             try:
                 decoded = json.loads(args.state_json)
             except json.JSONDecodeError as exc:
-                return (
-                    f"[lummenna_session_checkpoint] state_json is not valid JSON: {exc}"
-                )
+                return f"[lummenna_session_checkpoint] state_json is not valid JSON: {exc}"
             if not isinstance(decoded, dict):
-                return (
-                    "[lummenna_session_checkpoint] state_json must decode to a "
-                    "JSON object."
-                )
+                return "[lummenna_session_checkpoint] state_json must decode to a " "JSON object."
             parsed_state = decoded
         elif args.state_json is not None:
             # Any other structured shape (a list, a number, a boolean): not an
             # object. Answering explicitly matters — treating it as "absent"
             # would let a bad call look like a successful no-op checkpoint.
-            return (
-                "[lummenna_session_checkpoint] state_json must decode to a "
-                "JSON object."
-            )
+            return "[lummenna_session_checkpoint] state_json must decode to a " "JSON object."
         store = AgentSessionStore(state.conn, config=state.config)
         session = store.checkpoint(
             args.session_id,
@@ -828,11 +819,38 @@ async def lummenna_session_reopen(
         state = _state(ctx)
         store = AgentSessionStore(state.conn, config=state.config)
         session = store.reopen(args.session_id, ttl_days=args.renew_ttl_days)
-        return (
-            f"Reopened session {session.session_id} (status={session.status})."
-        )
+        return f"Reopened session {session.session_id} (status={session.status})."
     except Exception as exc:
         return _tool_error("lummenna_session_reopen", exc)
+
+
+@mcp.tool()
+async def lummenna_session_consolidate(session_id: str, ctx: Context | None = None) -> str:
+    """Learn from one session's own feedback and persist the V(m) weights.
+
+    Call this when a session ends (close, checkpoint, or task complete). It
+    replays the feedback that session produced, in write order, as a bounded
+    sequence of SGD steps over the seven V(m) factor weights, and commits the
+    result — so retrieval learns from what this session actually found useful.
+
+    It does not merge memories, generate narratives, or decay anything; that is
+    the idle-time consolidation pass.
+    """
+    try:
+        args = SessionIdInput(session_id=session_id)
+    except ValidationError as exc:
+        return _format_validation_error("lummenna_session_consolidate", exc)
+    try:
+        state = _state(ctx)
+        store = AgentSessionStore(state.conn, config=state.config)
+        session = store.get(args.session_id)
+        weights = state.conversation.consolidate_session(session.session_id)
+        return (
+            f"Consolidated session {session.session_id}: learned V(m) weights "
+            f"from its own feedback.\n\n{json.dumps(weights)}"
+        )
+    except Exception as exc:
+        return _tool_error("lummenna_session_consolidate", exc)
 
 
 @mcp.tool()
