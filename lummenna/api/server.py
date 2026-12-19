@@ -125,6 +125,10 @@ def _custom_openapi() -> dict:
         for operation in path_item.values():
             if not isinstance(operation, dict) or "responses" not in operation:
                 continue
+            # The AML surface authenticates with an Eval Key, not an API key,
+            # and scopes by the envelope's user_id rather than a tenant header.
+            if path.startswith("/aml/"):
+                continue
             operation["security"] = [{"ApiKeyAuth": []}]
             parameters = operation.setdefault("parameters", [])
             if not any(parameter.get("name") == "X-Tenant-ID" for parameter in parameters):
@@ -226,6 +230,12 @@ async def _auth_middleware(request: Request, call_next):
         "/openapi.json",
         "/dashboard",
         "/favicon.svg",
+        # The AML surface is gated by its own opt-in switch and Eval Key, not
+        # by this API's X-API-Key: an evaluator is a different caller from a
+        # pilot integrator and must not need pilot credentials.
+        "/aml/add",
+        "/aml/search",
+        "/aml/status",
     )
     # NOTE: /metrics and /metrics/prometheus are deliberately NOT public.
     # They disclose version, edition, device, encryption mode, sovereign and
@@ -1539,9 +1549,7 @@ def checkpoint_session(
 
 @v1_router.post("/sessions/{session_id}/close")
 @limiter.limit(_config.api_rate_limit)
-def close_session(
-    request: Request, session_id: str, tenant_id: str = "default"
-) -> SessionResponse:
+def close_session(request: Request, session_id: str, tenant_id: str = "default") -> SessionResponse:
     """Close a session (terminal until reopened)."""
     resolved = _resolve_tenant(request, tenant_id)
     try:
@@ -1571,6 +1579,34 @@ def reopen_session(
     except Exception as exc:
         raise _session_error(exc) from exc
     return _session_response(session)
+
+
+@v1_router.post("/sessions/{session_id}/consolidate")
+@limiter.limit(_config.api_rate_limit)
+def consolidate_session(request: Request, session_id: str, tenant_id: str = "default") -> dict:
+    """Learn from one session's own feedback and persist the V(m) weights.
+
+    The targeted-learning counterpart of ``/summarize``: it replays the
+    feedback rows this session produced, in write order, as a bounded sequence
+    of SGD steps over the seven V(m) factor weights, and commits the result.
+    Call it when a session ends, so the signal it generated is applied even if
+    no per-turn step fired.
+
+    It does not merge chunks, generate narratives, or decay anything; that work
+    belongs to the idle-time consolidation pass.
+    """
+    resolved = _resolve_tenant(request, tenant_id)
+    try:
+        with pooled_conn() as conn:
+            session = _session_store(conn).get(session_id, tenant_id=resolved)
+            conversation = _request_conversation(conn, resolved)
+            conversation.user_id = session.user_id
+            weights = conversation.consolidate_session(session_id)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise _session_error(exc) from exc
+    return {"session_id": session_id, "vm_weights": weights}
 
 
 @v1_router.post("/sessions/{session_id}/summarize")
@@ -1915,6 +1951,179 @@ def _process_peak_rss_mb() -> float | None:
 
 
 app.include_router(v1_router)
+
+
+# ---------------------------------------------------------------------------
+# Agent Memory Leaderboard (AML) Add/Search compatibility surface
+# ---------------------------------------------------------------------------
+# Serve this only when the operator has explicitly enabled it
+# (LUMMENNA_AML_ENABLED=1). It is a public contract meant for an external
+# evaluator, so leaving it on by default would expose a write path to the
+# internet for no reason. Paths are prefixed /aml so they can never be confused
+# with the /v1 pilot surface, and each request is scoped to one AML sample.
+
+aml_router = APIRouter(prefix="/aml", tags=["agent-memory-leaderboard"])
+
+
+def _aml_enabled() -> bool:
+    return bool(_get_config().aml_enabled)
+
+
+def _aml_eval_keys() -> set[str]:
+    raw = _get_config().aml_eval_keys or ""
+    return {key.strip() for key in raw.split(",") if key.strip()}
+
+
+def _aml_guard() -> None:
+    """Refuse /aml traffic unless the operator enabled the surface.
+
+    A disabled surface answers 404 rather than 403 or 503: the endpoint does
+    not exist for a deployment that has not opted in, which is the honest
+    status and also the one that does not confirm anything to a scanner.
+    """
+    if not _aml_enabled():
+        raise HTTPException(status_code=404, detail="Not found")
+
+
+def _aml_authorise(request: Request) -> None:
+    """Enforce the configured Eval Key policy for one /aml request.
+
+    With no keys configured the surface is unauthenticated: that is only safe
+    when a network policy restricts callers to the evaluator, which is the
+    documented deployment for a public endpoint. With keys configured, a missing
+    or wrong key is a 401 with the generic detail the rest of this API uses, so
+    a probe learns nothing about which part failed.
+    """
+    keys = _aml_eval_keys()
+    if not keys:
+        return
+    provided = request.headers.get("X-Eval-Key")
+    if not provided:
+        raise HTTPException(status_code=401, detail="Missing evaluation key")
+    if provided not in keys:
+        raise HTTPException(status_code=401, detail="Invalid evaluation key")
+
+
+@aml_router.post("/add")
+@limiter.limit(_config.api_rate_limit)
+def aml_add(request: Request, payload: dict) -> dict:
+    """Store AML evaluation memories and make them immediately searchable.
+
+    Returns ``success`` only after the write is durable, per the contract: a
+    Search issued after this response must observe everything accepted here.
+    The response echoes exactly the ``request_id``, ``user_id`` and
+    ``session_id`` received, which is the contract's identity check.
+    """
+    from lummenna.aml import AmlContractError, AmlWriter, parse_add_request
+
+    _aml_guard()
+    _aml_authorise(request)
+    try:
+        parsed = parse_add_request(payload)
+    except AmlContractError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    with pooled_conn() as conn:
+        writer = AmlWriter(conn, _get_config(), embedder=_state.get("embedder"))
+        writer.write(parsed)
+        request_id = getattr(request.state, "request_id", "unknown")
+        log_audit_event(
+            conn=conn,
+            event_type="aml_request",
+            actor="evaluator",
+            resource_type="memory",
+            resource_id=None,
+            action="add",
+            metadata_json=json.dumps(
+                {
+                    "messages": len(parsed.messages),
+                    "room": parsed.room_key,
+                    "request_id_prefix": parsed.request_id[:64],
+                }
+            ),
+            client_ip=get_remote_address(request),
+            request_id=request_id,
+        )
+
+    return {
+        "success": True,
+        "request_id": parsed.request_id,
+        "user_id": parsed.user_id,
+        "session_id": parsed.session_id,
+    }
+
+
+@aml_router.post("/search")
+@limiter.limit(_config.api_rate_limit)
+def aml_search(request: Request, payload: dict) -> dict:
+    """Return ranked memory evidence for one AML sample.
+
+    Evidence only: this endpoint never selects an answer and never composes one.
+    ``options`` is read for validation and ignored, and nothing is generated
+    beyond the stored text in retrieval rank order — answer generation belongs
+    to the evaluating platform.
+    """
+    from lummenna.aml import AmlContractError, AmlReader, parse_search_request
+
+    _aml_guard()
+    _aml_authorise(request)
+    try:
+        parsed = parse_search_request(payload)
+    except AmlContractError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    with pooled_conn() as conn:
+        pipeline = _request_pipeline(conn, "default")
+        records = AmlReader(pipeline, parsed.room_key).search(parsed)
+        request_id = getattr(request.state, "request_id", "unknown")
+        log_audit_event(
+            conn=conn,
+            event_type="aml_request",
+            actor="evaluator",
+            resource_type="query",
+            resource_id=None,
+            action="search",
+            metadata_json=json.dumps(
+                {
+                    "returned": len(records),
+                    "top_k": parsed.top_k,
+                    "room": parsed.room_key,
+                }
+            ),
+            client_ip=get_remote_address(request),
+            request_id=request_id,
+        )
+
+    return {"data": records}
+
+
+@aml_router.get("/status")
+def aml_status() -> dict:
+    """Report whether the AML surface is serving, for smoke tests.
+
+    Smoke runs before a formal evaluation, so this must answer quickly and
+    honestly: whether the surface is enabled, how many samples currently hold
+    evaluation data, and the configured retention horizon.
+    """
+    config = _get_config()
+    with pooled_conn() as conn:
+        sample_rooms = conn.execute(
+            "SELECT COUNT(*) FROM room WHERE name LIKE 'aml.%'"
+        ).fetchone()[0]
+        stored = conn.execute(
+            "SELECT COUNT(*) FROM chunk c JOIN room r ON r.room_id = c.room_id "
+            "WHERE r.name LIKE 'aml.%' AND c.valid_to IS NULL"
+        ).fetchone()[0]
+    return {
+        "enabled": bool(config.aml_enabled),
+        "eval_key_required": bool(_aml_eval_keys()),
+        "sample_rooms": int(sample_rooms),
+        "stored_memories": int(stored),
+        "purge_after_days": int(config.aml_purge_days),
+    }
+
+
+app.include_router(aml_router)
 
 
 def main() -> None:

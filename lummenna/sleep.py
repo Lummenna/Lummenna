@@ -216,6 +216,50 @@ class SleepScheduler:
                 )
 
             try:
+                # Targeted online learning over session feedback. The
+                # autonomous checkpoint above already replays each due
+                # session's own feedback (sessions.autonomous_checkpoint), so
+                # this stage covers the remainder: sessions whose feedback was
+                # logged while the process was down, or that were never due for
+                # a checkpoint at all. It writes at most one small weight row
+                # per user, and 0 (config) disables it outright.
+                from lummenna.force.mnemonic.online_learning import consolidation_stage
+
+                learned_sessions = consolidation_stage(conn, self.config, batcher=batcher)
+                if learned_sessions:
+                    logger.info("sleep_session_learning_completed", sessions=learned_sessions)
+            except Exception as exc:
+                logger.error(
+                    "sleep_consolidation_error",
+                    stage="session_online_learning",
+                    error=str(exc),
+                )
+
+            try:
+                # AML evaluation-data retention. The Agent Memory Leaderboard
+                # contract requires stored evaluation data be deleted within 30
+                # days of the run and never used for training, so the deadline
+                # is enforced by the scheduler rather than by an operator
+                # remembering. Deliberately runs LAST among the content stages
+                # and BEFORE the batcher flush: nothing downstream may re-learn
+                # from data that is being erased, and erasure is a committed
+                # write rather than a queued one, so it must not be batched.
+                #
+                # A licence without the `compliance` entitlement cannot
+                # complete the erasure path, and the stage then fails loudly
+                # instead of reporting a retention it cannot prove (AGENTS.md
+                # Rule 2). A deployment with nothing stored never calls it.
+                from lummenna.aml import purge_expired_samples
+
+                purged = purge_expired_samples(
+                    conn, max_age_days=self.config.aml_purge_days
+                )
+                if purged:
+                    logger.warning("aml_retention_swept", purged=purged)
+            except Exception as exc:
+                logger.error("sleep_consolidation_error", stage="aml_retention", error=str(exc))
+
+            try:
                 if batcher and batcher.queue:
                     batcher.flush_sync(list(batcher.queue))
                     batcher.queue.clear()

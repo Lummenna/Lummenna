@@ -56,9 +56,7 @@ def store(conn):
 @pytest.fixture
 def chunk_id(conn):
     """Insert one palace chunk and return its id."""
-    cur = conn.execute(
-        "INSERT INTO room(name, room_type) VALUES ('conversations','ephemeral')"
-    )
+    cur = conn.execute("INSERT INTO room(name, room_type) VALUES ('conversations','ephemeral')")
     room_id = cur.lastrowid
     cur = conn.execute(
         "INSERT INTO chunk(room_id, content, content_hash) VALUES (?, 'hello world', 'h1')",
@@ -142,7 +140,10 @@ class TestSessionLifecycle:
         ``opencode/step-5``); the pattern must not force callers to mangle it."""
         session = store.create(agent_id="opencode/step-5-preview")
         assert session.agent_id == "opencode/step-5-preview"
-        assert store.list_sessions(agent_id="opencode/step-5-preview")[0].session_id == session.session_id
+        assert (
+            store.list_sessions(agent_id="opencode/step-5-preview")[0].session_id
+            == session.session_id
+        )
 
     def test_get_missing_raises_not_found(self, store):
         with pytest.raises(SessionNotFoundError):
@@ -247,9 +248,7 @@ class TestSessionTurns:
 class TestSessionRestore:
     def test_restore_returns_window_in_order(self, store, conn):
         session = store.create(agent_id="a")
-        conn.execute(
-            "INSERT INTO room(name, room_type) VALUES ('conversations','ephemeral')"
-        )
+        conn.execute("INSERT INTO room(name, room_type) VALUES ('conversations','ephemeral')")
         for index in range(6):
             cur = conn.execute(
                 "INSERT INTO chunk(room_id, content, content_hash) "
@@ -631,6 +630,7 @@ class TestAutonomousCheckpoint:
         assert config.agent_session_digest_turns == DEFAULT_DIGEST_TURNS
         assert config.agent_session_digest_chars == DEFAULT_DIGEST_CHARS
 
+
 class TestTenantIsolation:
     def test_non_default_tenant_requires_license(self, conn):
         config = LummennaConfig()
@@ -821,9 +821,7 @@ class TestSemanticDigest:
             "tax applies after the cap",
             "unrelated: what is the weather in oslo",
         ]
-        session = self._conversation(
-            semantic_store, conn, [("user", body) for body in bodies]
-        )
+        session = self._conversation(semantic_store, conn, [("user", body) for body in bodies])
         semantic_store.checkpoint_semantic(session.session_id, turns=3)
         summary = semantic_store.get(session.session_id).summary
         assert summary is not None
@@ -857,9 +855,7 @@ class TestSemanticDigest:
                 ("user", "more pricing detail " * 60),
             ],
         )
-        semantic_store.checkpoint_semantic(
-            session.session_id, turns=3, digest_chars=600
-        )
+        semantic_store.checkpoint_semantic(session.session_id, turns=3, digest_chars=600)
         summary = semantic_store.get(session.session_id).summary
         assert summary is not None
         assert len(summary) <= 600

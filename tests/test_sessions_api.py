@@ -48,7 +48,9 @@ def client(tmp_path):
             "config": config,
             "conn": conn,
             "pipeline": None,
-            "conversation": ConversationMemory(config=config, conn=conn, tfc=tfc, embedder=embedder),
+            "conversation": ConversationMemory(
+                config=config, conn=conn, tfc=tfc, embedder=embedder
+            ),
             "tfc": tfc,
             "embedder": embedder,
             "embedding_model_available": False,
@@ -263,12 +265,11 @@ class TestSessionEndpoints:
         assert client.post("/v1/sessions/sweep").json()["swept"] == 1
         assert client.post("/v1/sessions/sweep").json()["swept"] == 0
 
+
 class TestSemanticSummaryEndpoint:
     """POST /v1/sessions/{id}/summarize — semantic session summary."""
 
-    def test_semantic_summary_selects_by_relevance(
-        self, client, chunk_id, structured_embedder
-    ):
+    def test_semantic_summary_selects_by_relevance(self, client, chunk_id, structured_embedder):
         session = _start(client)
         for body in (
             "the pricing cap should be 20 percent",
@@ -307,7 +308,10 @@ class TestSemanticSummaryEndpoint:
         for index in range(4):
             client.post(
                 f"/v1/sessions/{session['session_id']}/turns",
-                json={"role": "user", "chunk_id": _store_chunk(client, f"pricing detail {index} " * 40)},
+                json={
+                    "role": "user",
+                    "chunk_id": _store_chunk(client, f"pricing detail {index} " * 40),
+                },
             )
         resp = client.post(
             f"/v1/sessions/{session['session_id']}/summarize",
@@ -328,9 +332,7 @@ class TestSemanticSummaryEndpoint:
 
     def test_turns_bounded(self, client):
         session = _start(client)
-        resp = client.post(
-            f"/v1/sessions/{session['session_id']}/summarize", json={"turns": 500}
-        )
+        resp = client.post(f"/v1/sessions/{session['session_id']}/summarize", json={"turns": 500})
         assert resp.status_code == 422
 
 
@@ -358,9 +360,7 @@ def structured_embedder():
             for text in texts:
                 vec = np.zeros(self.dims, dtype="float64")
                 for token in [
-                    tok
-                    for tok in text.lower().split()
-                    if tok not in _SEMANTIC_STOP_WORDS
+                    tok for tok in text.lower().split() if tok not in _SEMANTIC_STOP_WORDS
                 ]:
                     vec[zlib.crc32(token.encode()) % self.dims] += 1.0
                 if not vec.any():

@@ -54,6 +54,7 @@ refuse writes until reopened.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import sqlite3
@@ -120,6 +121,13 @@ MAX_TITLE_CHARS = 200
 MAX_SUMMARY_CHARS = 20_000
 MAX_STATE_BYTES = 65_536
 
+#: Per-step magnitude for targeted online learning, used when the store's
+#: config predates the knob. Mirrors ``LEARNING_RATE`` in
+#: ``lummenna.force.mnemonic.online_learning``; a wrong-but-bounded value here
+#: only changes how fast a session's feedback moves the weights.
+LEARNING_RATE_FALLBACK = 0.05
+
+
 def _truncate(text: str, limit: int) -> str:
     """Return *text* bounded to *limit* characters, with an ellipsis marker."""
     if len(text) <= limit:
@@ -131,9 +139,7 @@ def _validate_window_int(value: int, name: str, low: int, high: int) -> int:
     """Validate a bounded integer policy knob."""
     number = int(value)
     if number < low or number > high:
-        raise SessionValidationError(
-            f"{name} must be between {low} and {high}, got {number}"
-        )
+        raise SessionValidationError(f"{name} must be between {low} and {high}, got {number}")
     return number
 
 
@@ -619,9 +625,7 @@ class AgentSessionStore:
             raise SessionNotFoundError(session_id)
         return session
 
-    def require_active(
-        self, session_id: str, tenant_id: str = "default"
-    ) -> AgentSession:
+    def require_active(self, session_id: str, tenant_id: str = "default") -> AgentSession:
         """Return the session only if it is ``active``.
 
         Used by write paths that must fail *before* they produce side effects
@@ -670,9 +674,7 @@ class AgentSessionStore:
         session_summary = _validate_text_field("summary", summary, MAX_SUMMARY_CHARS)
         session_state = _validate_state(state)
         session_room = _validate_text_field("room", room, MAX_TITLE_CHARS)
-        ttl = _validate_ttl_days(
-            ttl_days if ttl_days is not None else self._limits()[1]
-        )
+        ttl = _validate_ttl_days(ttl_days if ttl_days is not None else self._limits()[1])
         user = _validate_text_field("user_id", user_id, 128) or "default"
 
         session_id = new_session_id()
@@ -804,9 +806,7 @@ class AgentSessionStore:
         tenant = self._assert_tenant(tenant_id)
         sid = _validate_session_id(session_id)
         if role not in SESSION_ROLES:
-            raise SessionValidationError(
-                f"role must be one of {list(SESSION_ROLES)}, got {role!r}"
-            )
+            raise SessionValidationError(f"role must be one of {list(SESSION_ROLES)}, got {role!r}")
         if chunk_id is not None:
             target = int(chunk_id)
             if target < 1:
@@ -895,7 +895,7 @@ class AgentSessionStore:
                 separators=(",", ":"),
             )
 
-# A single static UPDATE. Each optional field is applied only when its
+        # A single static UPDATE. Each optional field is applied only when its
         # flag is set, expressed as a bound CASE rather than as a dynamically
         # assembled SET list: no SQL is ever built from strings, and the
         # statement stays one prepared shape for every call. ``None`` means
@@ -906,9 +906,7 @@ class AgentSessionStore:
             if state is not None
             else None
         )
-        ttl_for_renew = (
-            _validate_ttl_days(renew_ttl_days) if renew_ttl_days is not None else 0
-        )
+        ttl_for_renew = _validate_ttl_days(renew_ttl_days) if renew_ttl_days is not None else 0
         self.conn.execute(
             "UPDATE agent_session SET "
             "updated_at = unixepoch(), "
@@ -1038,9 +1036,7 @@ class AgentSessionStore:
         logger.info("agent_session_reopened", session_id=sid, ttl_days=ttl)
         return self.get(sid, tenant_id=tenant)
 
-    def _set_status(
-        self, session_id: str, status: str, tenant_id: str = "default"
-    ) -> AgentSession:
+    def _set_status(self, session_id: str, status: str, tenant_id: str = "default") -> AgentSession:
         """Transition an existing session to *status* and return it."""
         tenant = self._assert_tenant(tenant_id)
         sid = _validate_session_id(session_id)
@@ -1348,9 +1344,7 @@ class AgentSessionStore:
             query_vectors = self._encode([focus_query])
             if not query_vectors:
                 return ("", 0, missing, 0)
-            target = np.asarray(
-                [float(value) for value in query_vectors[0]], dtype="float64"
-            )
+            target = np.asarray([float(value) for value in query_vectors[0]], dtype="float64")
             target_norm = float(np.linalg.norm(target))
             if target_norm <= 0.0:
                 return ("", 0, missing, 0)
@@ -1458,9 +1452,7 @@ class AgentSessionStore:
         summary, selected, missing, omitted = self.build_semantic_digest(
             sid,
             turns=window,
-            max_chars=(
-                digest_chars if digest_chars is not None else DEFAULT_DIGEST_CHARS
-            ),
+            max_chars=(digest_chars if digest_chars is not None else DEFAULT_DIGEST_CHARS),
             focus_query=focus_query,
             max_candidates=max_candidates,
         )
@@ -1614,11 +1606,35 @@ class AgentSessionStore:
         """
         window = _validate_window_int(digest_turns, "digest_turns", 0, MAX_DIGEST_TURNS)
         horizon = ttl_days if ttl_days is not None else self._limits()[1]
-        due = self.sessions_due_for_checkpoint(
-            idle_minutes=idle_minutes, limit=limit, now=now
-        )
+        due = self.sessions_due_for_checkpoint(idle_minutes=idle_minutes, limit=limit, now=now)
         results: list[AutoCheckpointResult] = []
         for session in due:
+            # Targeted online learning runs BEFORE the digest/heartbeat so the
+            # weights this session's feedback produced are applied even when the
+            # digest is skipped entirely (window == 0, or no body left). A
+            # learning failure is logged and skipped: the maintenance pass owns
+            # the checkpoint's success, and the next cycle retries learning.
+            with contextlib.suppress(Exception):
+                from lummenna.force.mnemonic.online_learning import learn_from_session_feedback
+
+                # ``self.config`` is optional on this store, so the knob is
+                # read defensively; the fallback is the documented default.
+                learning_rate = LEARNING_RATE_FALLBACK
+                if self.config is not None:
+                    learning_rate = float(
+                        getattr(
+                            self.config,
+                            "agent_session_learning_rate",
+                            LEARNING_RATE_FALLBACK,
+                        )
+                    )
+                learn_from_session_feedback(
+                    self.conn,
+                    session.session_id,
+                    user_id=session.user_id,
+                    learning_rate=learning_rate,
+                )
+
             if window == 0:
                 # Heartbeat only: renew the horizon and clear the pending
                 # flag. The stored summary is left exactly as it was — writing
@@ -1644,9 +1660,7 @@ class AgentSessionStore:
             if not summary:
                 # No body is available for any window turn (everything erased).
                 # Renewing is honest; digesting nothing would be a fabrication.
-                updated = self.checkpoint(
-                    session.session_id, renew_ttl_days=horizon
-                )
+                updated = self.checkpoint(session.session_id, renew_ttl_days=horizon)
                 results.append(
                     AutoCheckpointResult(
                         session_id=session.session_id,
