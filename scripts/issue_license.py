@@ -214,7 +214,7 @@ def cmd_keygen(args: argparse.Namespace) -> None:
         print(priv_b64, file=sys.stderr)
 
     print(
-        "public key — paste into lummenna/licensing.py " "_QUANTUMINDSSI_PUBLIC_KEY_B64:",
+        "public key — paste into lummenna/licensing.py _QUANTUMINDSSI_PUBLIC_KEY_B64:",
         file=sys.stderr,
     )
     # The public key is the one artifact meant for stdout (pipe-friendly).

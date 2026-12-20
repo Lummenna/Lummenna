@@ -1775,7 +1775,7 @@ def _dashboard_data_impl(request: Request, conn: sqlite3.Connection) -> Dashboar
         """,
         (tenant_id,),
     ).fetchall()
-    resolution_counts = {stage: 0 for stage in ("FP32", "FP16", "INT8", "BINARY")}
+    resolution_counts = dict.fromkeys(("FP32", "FP16", "INT8", "BINARY"), 0)
     for row in resolution_rows:
         if row["resolution"] in resolution_counts:
             resolution_counts[row["resolution"]] = row["chunks"]

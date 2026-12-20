@@ -55,13 +55,14 @@ try:  # ADR-0001 D6/D5 seams — these land with MA-1, so until then the suite
     # for every push. The xfail marker below is derived from this flag, so it
     # self-clears the moment the implementation lands — no marker to remember
     # to remove.
-    from lummenna.brand.errors import ScopeDeniedError
     from lummenna.scope import (
         AgentPrincipal,
         authorize_write,
         readable_chunk_ids_sql,
         resolve_principal,
     )
+
+    from lummenna.brand.errors import ScopeDeniedError
 
     _MA1_IMPLEMENTED = True
 except ImportError:
@@ -471,19 +472,19 @@ def test_legacy_corpus_backfills_on_rc1_upgrade(memory_db):
     conn = memory_db
     # A pre-MA-1 chunk, written with the 1.0.1rc1 write path (no principal args).
     legacy_chunk_id = store_memory(conn, content="pre-upgrade note", room_name="preferences")
-    assert (
-        get_current_version(conn) < MA1_SCHEMA_VERSION
-    ), "precondition: the store predates migration 0008"
+    assert get_current_version(conn) < MA1_SCHEMA_VERSION, (
+        "precondition: the store predates migration 0008"
+    )
     migrate(conn, target_version=MA1_SCHEMA_VERSION)
     row = conn.execute(
         "SELECT agent_id, visibility FROM chunk WHERE chunk_id = ?", (legacy_chunk_id,)
     ).fetchone()
-    assert (
-        row["agent_id"] == LEGACY_AGENT
-    ), f"backfill must attribute legacy rows; got {row['agent_id']!r}"
-    assert (
-        row["visibility"] == "agent_private"
-    ), f"backfill default visibility must be agent_private; got {row['visibility']!r}"
+    assert row["agent_id"] == LEGACY_AGENT, (
+        f"backfill must attribute legacy rows; got {row['agent_id']!r}"
+    )
+    assert row["visibility"] == "agent_private", (
+        f"backfill default visibility must be agent_private; got {row['visibility']!r}"
+    )
 
 
 def test_full_walk_from_v1_backfills(legacy_v1_conn):
@@ -651,9 +652,9 @@ def test_read_ladder_matrix(fleet, author, room_name, visibility, reader, expect
         " ORDER BY c.chunk_id LIMIT 1",
         (author, visibility, room_name),
     ).fetchone()
-    assert (
-        row is not None
-    ), f"seed missing for case: author={author} room={room_name} vis={visibility}"
+    assert row is not None, (
+        f"seed missing for case: author={author} room={room_name} vis={visibility}"
+    )
     principal = _principal(conn, reader)
     visible = _visible_chunk_ids(conn, principal)
     assert (row["chunk_id"] in visible) is expected, (
@@ -670,12 +671,12 @@ def test_direct_id_read_is_scope_checked(fleet):
         (AGENT_A,),
     ).fetchone()
     private_id = row["chunk_id"]
-    assert _direct_read(
-        fleet, _principal(fleet, AGENT_A), private_id
-    ), "author must read own chunk by id"
-    assert not _direct_read(
-        fleet, _principal(fleet, AGENT_B), private_id
-    ), "peer must get nothing from a direct id read of another agent's private chunk"
+    assert _direct_read(fleet, _principal(fleet, AGENT_A), private_id), (
+        "author must read own chunk by id"
+    )
+    assert not _direct_read(fleet, _principal(fleet, AGENT_B), private_id), (
+        "peer must get nothing from a direct id read of another agent's private chunk"
+    )
     assert not _direct_read(fleet, _principal(fleet, AGENT_C), private_id)
 
 
@@ -688,9 +689,9 @@ def test_predicate_excludes_disabled_agent(fleet):
         (AGENT_B,),
     ).fetchone()
     assert row is not None
-    assert not _visible_chunk_ids(
-        fleet, _principal(fleet, AGENT_B)
-    ), "a disabled agent must see nothing, including its own prior notes"
+    assert not _visible_chunk_ids(fleet, _principal(fleet, AGENT_B)), (
+        "a disabled agent must see nothing, including its own prior notes"
+    )
 
 
 def test_legacy_principal_sees_full_legacy_corpus(legacy_v1_conn):
@@ -700,9 +701,9 @@ def test_legacy_principal_sees_full_legacy_corpus(legacy_v1_conn):
     principal = _principal(conn, None)
     visible = _visible_chunk_ids(conn, principal)
     all_ids = {row["chunk_id"] for row in conn.execute("SELECT chunk_id FROM chunk")}
-    assert (
-        visible == all_ids
-    ), "the legacy principal must retain full visibility of the pre-MA-1 corpus"
+    assert visible == all_ids, (
+        "the legacy principal must retain full visibility of the pre-MA-1 corpus"
+    )
 
 
 def test_cross_tenant_read_denied(fleet):
@@ -724,9 +725,9 @@ def test_cross_tenant_read_denied(fleet):
         for row in fleet.execute("SELECT chunk_id FROM chunk WHERE agent_id = ?", (AGENT_T1,))
     }
     assert foreign_ids, "precondition: the foreign tenant has chunks"
-    assert not (
-        visible & foreign_ids
-    ), "a default-tenant principal must never see another tenant's chunks"
+    assert not (visible & foreign_ids), (
+        "a default-tenant principal must never see another tenant's chunks"
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -781,9 +782,9 @@ def test_store_memory_binds_principal_and_visibility(fleet):
     assert row["agent_id"] == AGENT_A
     assert row["visibility"] == "room_shared"
     principal = _principal(fleet, AGENT_B)
-    assert chunk_id in _visible_chunk_ids(
-        fleet, principal
-    ), "a read member must see the shared write"
+    assert chunk_id in _visible_chunk_ids(fleet, principal), (
+        "a read member must see the shared write"
+    )
 
 
 def test_store_memory_without_principal_uses_legacy_default(fleet):

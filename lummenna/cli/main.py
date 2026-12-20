@@ -930,8 +930,7 @@ def session_consolidate(session_id: str = typer.Argument(..., help="Session id t
         memory = ConversationMemory(config, conn=conn, user_id=session.user_id)
         weights = memory.consolidate_session(session_id)
         console.print(
-            f"[green]Consolidated[/green] {session_id}: "
-            f"learned V(m) weights from its own feedback."
+            f"[green]Consolidated[/green] {session_id}: learned V(m) weights from its own feedback."
         )
         console.print(json.dumps(weights, indent=2))
     finally:
@@ -1054,7 +1053,7 @@ def session_auto_checkpoint(
                 )
             else:
                 console.print(
-                    f"[green]Heartbeat[/green] {outcome.session_id}: renewed, " "no digest written."
+                    f"[green]Heartbeat[/green] {outcome.session_id}: renewed, no digest written."
                 )
     finally:
         conn.close()
