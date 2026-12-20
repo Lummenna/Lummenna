@@ -16,7 +16,7 @@ from lummenna.data.schema import init_db
 
 # Hostnames that resolve to the loopback interface. A connection to any of
 # these never leaves the machine, so it does not cross the sovereign boundary
-# (DEPLOYMENT.md: inbound/loopback traffic is explicitly in scope).
+# (inbound/loopback traffic is explicitly in scope).
 _LOOPBACK_HOSTNAMES = frozenset({"localhost", "localhost.localdomain", "ip6-localhost", ""})
 
 

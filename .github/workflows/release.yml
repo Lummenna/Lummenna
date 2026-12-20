@@ -1,7 +1,7 @@
 name: Release
 
 # PyPI authentication uses Trusted Publishing only. Configure the PyPI pending
-# publisher for owner QuantmindSSI, repository lummenna, workflow release.yml,
+# publisher for owner Lummenna, repository Lummenna, workflow release.yml,
 # and environment pypi. Never add a reusable API token to this workflow.
 
 on:
@@ -54,16 +54,16 @@ jobs:
       - name: Check distribution metadata
         run: |
           python -m twine check \
-            website/downloads/lummenna-*.whl \
-            website/downloads/lummenna-*.tar.gz
+            dist/lummenna-*.whl \
+            dist/lummenna-*.tar.gz
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
           name: release-dist
           path: |
-            website/downloads/lummenna-*.whl
-            website/downloads/lummenna-*.tar.gz
+            dist/lummenna-*.whl
+            dist/lummenna-*.tar.gz
           retention-days: 7
 
   github-release:

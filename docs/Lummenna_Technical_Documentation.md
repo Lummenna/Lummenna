@@ -307,7 +307,7 @@ Benchmarks use synthetic corpora unless real datasets (MS MARCO, BEIR) are expli
 - **API auth:** Optional `X-API-Key` header with constant-time comparison (off until `LUMMENNA_API_KEY` is set)
 - **Encryption-at-rest (opt-in):** SQLCipher full-DB or Fernet field-level via `LUMMENNA_DATABASE_ENCRYPTION_MODE`; default `none` — use OS-level disk encryption if not enabled
 
-Report vulnerabilities via [GitHub Security Advisories](https://github.com/QuantmindSSI/lummenna/security/advisories/new).
+Report vulnerabilities via [GitHub Security Advisories](https://github.com/Lummenna/Lummenna/security/advisories/new).
 
 ---
 

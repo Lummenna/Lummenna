@@ -43,7 +43,7 @@ Never describe something as working, available, or complete when it is not.
 - **Code** must not claim to do something it does not do. If a code path is a
   simplification, it must actually be correct for its stated scope — not a fake
   standing in for real behaviour.
-- **Docs, READMEs, and marketing** (including `COMMERCIAL-LICENSE.md`) must only
+- **Docs, READMEs, and marketing** must only
   advertise capabilities that **exist in the code today**.
 - **Commercial / Pro features** must be enforced by
   `LummennaConfig.assert_licensed(<feature>)` before they are listed as available.

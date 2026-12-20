@@ -2,14 +2,13 @@
 
 Input wire: pytest, in-memory SQLite (conftest ``memory_db``), migration runner
 Output wire: the MA-1 release gate (``docs/design/ADR-0001-multi-agent-scope-ladder.md``,
-``docs/MULTI-AGENT-PLAN.md`` phase MA-1)
+phase MA-1)
 
 This suite encodes the scope-ladder contract BEFORE the implementation lands. Every
 test here is expected to fail until migration 0008 and ``lummenna/scope.py`` are
 delivered in the same change (AGENTS.md Rule 1/3 — nothing in this suite asserts a
 capability that ships today). A red row in this matrix blocks the MA-1 release by
-design, and the passing matrix is the artifact shown to buyer security reviews
-(MARKETING plan milestone M2 claim gate).
+design, and the passing matrix is the artifact shown to buyer security reviews.
 
 Seams under test:
 

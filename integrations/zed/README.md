@@ -54,7 +54,7 @@ Create `~/.config/zed/extensions/lummenna/extension.json`:
   "version": "0.1.0",
   "authors": ["Lummenna Contributors"],
   "description": "Integrate Lummenna memory palace with Zed AI assistant",
-  "repository": "https://github.com/QuantmindSSI/lummenna"
+  "repository": "https://github.com/Lummenna/Lummenna"
 }
 ```
 

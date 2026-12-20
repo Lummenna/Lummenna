@@ -63,7 +63,7 @@ if TYPE_CHECKING:
 
 # ---------------------------------------------------------------------------
 # Entitlements registry — the authoritative mapping of Pro feature keys.
-# Mirrors COMMERCIAL-LICENSE.md. Community features are NOT listed here;
+# Community features are NOT listed here;
 # only Pro-gated capabilities need an entry.
 # ---------------------------------------------------------------------------
 

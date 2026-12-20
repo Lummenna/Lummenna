@@ -11,7 +11,7 @@ updates:
       timezone: UTC
     open-pull-requests-limit: 10
     reviewers:
-      - QuantumindSSI/maintainers
+      - Lummenna/maintainers
     labels:
       - dependencies
       - python
@@ -28,7 +28,7 @@ updates:
       timezone: UTC
     open-pull-requests-limit: 10
     reviewers:
-      - QuantumindSSI/maintainers
+      - Lummenna/maintainers
     labels:
       - dependencies
       - github-actions

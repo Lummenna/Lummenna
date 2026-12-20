@@ -5,8 +5,8 @@ This document tracks ongoing and future work for Lummenna.
 > **Release status: Community preview prepared.** Version `1.0.1rc1` is built as
 > an audited wheel and corresponding source archive for PyPI and direct
 > distribution from lummenna.com. It has no published container image. The
-> artifacts become public when Trusted Publishing and the website deployment
-> complete. Section 3.3 tracks the remaining stable-release work.
+> artifacts become public when Trusted Publishing completes. Section 3.3 tracks
+> the remaining stable-release work.
 
 ---
 
@@ -15,13 +15,13 @@ This document tracks ongoing and future work for Lummenna.
 ### 1.1 Documentation Audit & Alignment
 - [x] **P1.1 Re-access reinforcement** — Code landed in `search.py`. Docs incorrectly listed as "Open". Update README + whitepaper.
 - [x] **P1.2 Intent router (LR classifier)** — Code landed in `intent.py`. Docs incorrectly listed as "Open". Update README + whitepaper.
-- [x] **API authentication** — `X-API-Key` middleware verified in `api/server.py`. Documented in DEPLOYMENT.md §5.1.
+- [x] **API authentication** — `X-API-Key` middleware verified in `api/server.py`.
 - [x] **Encryption-at-rest inconsistency** — Fixed. Config fields removed from code, all docs aligned to state "not yet implemented, use OS-level encryption."
 
 ### 1.2 SQLite Encryption-at-Rest
 - [ ] Implement SQLCipher integration (`PRAGMA key = ...`) in `get_connection()`
 - [ ] Support Fernet field-level encryption fallback for standard sqlite3
-- [x] OS-level encryption guidance (FileVault, BitLocker, LUKS) documented in DEPLOYMENT.md and SECURITY.md
+- [x] OS-level encryption guidance (FileVault, BitLocker, LUKS) documented in SECURITY.md
 - [x] File permissions enforcement: `~/.lummenna` is `700` by default
 
 ### 1.3 API Hardening
@@ -100,7 +100,7 @@ This document tracks ongoing and future work for Lummenna.
 > never overwrites a summary a human or the agent authored. Design authority:
 > `docs/design/ADR-0002-agent-session-persistence.md` and
 > `docs/design/ADR-0003-autonomous-session-checkpointing.md`; phases MA-S and
-> MA-S2 of `docs/MULTI-AGENT-PLAN.md`. These are continuity only: agent
+> MA-S2. These are continuity only: agent
 > principals, scope enforcement, and per-agent credentials remain MA-1/EP-P3,
 > unbuilt.
 
@@ -199,7 +199,7 @@ When an item below is delivered to its acceptance criteria, in the **same
 change**: (1) implement it completely (no stubs), (2) add its `assert_licensed`
 gate at the real code boundary with tests proving Community is blocked and Pro is
 allowed, (3) move its key from `PLANNED_PRO_FEATURES` to `PRO_FEATURES`, and (4)
-move it into the "Available now" table of `COMMERCIAL-LICENSE.md`.
+document the capability in the Pro license terms.
 
 Current status of every item: **Not started** (design only).
 

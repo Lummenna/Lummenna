@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-QuantumindSSI-Commercial
 # Copyright (c) 2025-2026 QuantumindSSI. All rights reserved.
 # NOTE: Advanced P2P — currently the live encryption/signing key-rotation
-# capability (BeamNode.rotate_key) — is gated as Lummenna Pro (see
-# COMMERCIAL-LICENSE.md, P6). Basic single-key LAN sharing (constructing a
+# capability (BeamNode.rotate_key) — is gated as Lummenna Pro. Basic
+# single-key LAN sharing (constructing a
 # BeamNode and running start()/share_room()) is Community.
 #
 # NOT YET BUILT (roadmap, see ROADMAP.md, must not be advertised as available):

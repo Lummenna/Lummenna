@@ -80,7 +80,7 @@ az role assignment create --assignee "$APP_ID" --role AcrPush \
 az ad app federated-credential create --id "$APP_ID" --parameters '{
   "name": "gh-main",
   "issuer": "https://token.actions.githubusercontent.com",
-  "subject": "repo:QuantumindSSI/lummenna:ref:refs/heads/main",
+  "subject": "repo:Lummenna/Lummenna:ref:refs/heads/main",
   "audiences": ["api://AzureADTokenExchange"]
 }'
 ```

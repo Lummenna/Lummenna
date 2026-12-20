@@ -3,7 +3,7 @@
 #
 # Lummenna is dual-licensed: AGPL-3.0-or-later for the Community Edition, or a
 # commercial license from QuantumindSSI for the Pro Edition and closed-source use.
-# See LICENSE and COMMERCIAL-LICENSE.md.
+# See LICENSE.
 """Lummenna: Twin-force memory and context framework for sovereign AI agents."""
 
 __version__ = "1.0.1rc1"

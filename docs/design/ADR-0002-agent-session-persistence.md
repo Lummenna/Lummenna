@@ -2,7 +2,7 @@
 
 - **Status:** Accepted — **implemented** (Community, shipped 2026-12-09)
 - **Date:** 2026-12-09
-- **Implements:** `docs/MULTI-AGENT-PLAN.md`, phase MA-S
+- **Implements:** phase MA-S
 - **Supersedes:** none
 - **Related:** ADR-0001 (MA-1 principals — must extend this model next); EP-P3 `advanced_auth` (Pro — will authenticate what this ADR only identifies); ROADMAP Phase 4 / MA-5 (Streamable HTTP, where per-session state starts mattering)
 - **Code:** `lummenna/sessions.py`, migration `0007.py`, REST `/v1/sessions/*` (`lummenna/api/server.py`), MCP tools (`lummenna/integrations/mcp_server.py`), CLI (`lummenna session ...` in `lummenna/cli/main.py`), sleep-cycle sweep (`lummenna/sleep.py`)
@@ -21,8 +21,8 @@ concluded, what state it had checkpointed, and where in a plan it stood.
 
 Today a restarted agent can still *retrieve* facts, but it starts every new
 session cold: no identity, no transcript window, no summary. For a single agent
-that is an inconvenience. For the multi-agent direction this plan tracks
-(`docs/MULTI-AGENT-PLAN.md`) it is a blocking gap: coordination requires knowing
+that is an inconvenience. For the multi-agent direction it is a blocking gap:
+coordination requires knowing
 which agent is working what, from where it can continue, and being able to hand
 that context to another process after a restart.
 

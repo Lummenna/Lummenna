@@ -77,10 +77,7 @@ jobs:
 
       - name: Verify checksums and metadata
         run: |
-          (cd website/downloads && sha256sum --check SHA256SUMS)
-          mkdir dist
-          cp website/downloads/lummenna-*.whl dist/
-          cp website/downloads/lummenna-*.tar.gz dist/
+          (cd dist && sha256sum --check SHA256SUMS)
           python -m twine check dist/*
 
       - name: Upload verified distributions

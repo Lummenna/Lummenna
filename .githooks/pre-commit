@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # pre-commit: refuse to create a commit unless it is authored AND committed by
-# the QuantumindSSI account. Enforces the project rule locally, before the
+# the Lummenna account. Enforces the project rule locally, before the
 # object is ever written, so bad-identity commits never enter history.
 set -euo pipefail
 
@@ -39,11 +39,11 @@ committer_email="$(git var GIT_COMMITTER_IDENT | sed -n 's/.*<\(.*\)>.*/\1/p')"
 
 fail=0
 if ! identity_email_allowed "$author_email"; then
-  echo "✗ commit blocked: author email '$author_email' is not the QuantumindSSI account." >&2
+  echo "✗ commit blocked: author email '$author_email' is not the Lummenna account." >&2
   fail=1
 fi
 if ! identity_email_allowed "$committer_email"; then
-  echo "✗ commit blocked: committer email '$committer_email' is not the QuantumindSSI account." >&2
+  echo "✗ commit blocked: committer email '$committer_email' is not the Lummenna account." >&2
   fail=1
 fi
 if [ "$author_name" != "$ALLOWED_NAME" ]; then
@@ -53,7 +53,7 @@ fi
 
 if [ "$fail" -ne 0 ]; then
   echo "" >&2
-  echo "This repository requires every commit to be made by the QuantumindSSI account." >&2
+  echo "This repository requires every commit to be made by the Lummenna account." >&2
   echo "Fix your identity, then re-commit:" >&2
   echo "  git config user.name  \"$ALLOWED_NAME\"" >&2
   echo "  git config user.email \"${ALLOWED_EMAILS[0]}\"" >&2

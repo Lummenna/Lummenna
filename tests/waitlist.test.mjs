@@ -5,8 +5,8 @@
 // CI runs this in .github/workflows/ci.yml.
 //
 // Why these exist: the waitlist is the only *application* code on the public
-// deployment, and until now it had no coverage at all. tests/test_website.py
-// asserts the FORM (same-origin, consent, honeypot field, no JS); this file
+// deployment, and until now it had no coverage at all. The static form checks
+// assert the FORM (same-origin, consent, honeypot field, no JS); this file
 // asserts the HANDLER — the branches that decide whether an address is stored,
 // refused, or lost.
 
