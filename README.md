@@ -382,7 +382,7 @@ We welcome contributions. The best way to start:
 
 1. **Read [`CONTRIBUTING.md`](CONTRIBUTING.md)** — setup, branch naming, code standards.
 2. **Pick a `good first issue`** from the [issues tracker](https://github.com/Lummenna/Lummenna/issues).
-3. **Run the tests:** `pytest tests/` (must pass with ≥50% coverage).
+3. **Run the tests:** `pytest tests/` (coverage floor 50%; the canonical CI cell ratchets at 75% — full gates in [CONTRIBUTING.md](CONTRIBUTING.md)).
 4. **Submit a PR** against `main`.
 
 ### High-impact areas to contribute

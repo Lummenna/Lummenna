@@ -13,12 +13,14 @@ Brief description of what this PR does and why.
 
 ## Checklist
 
-- [ ] `ruff check lummenna/` passes
-- [ ] `pytest tests/` passes
+- [ ] `ruff check lummenna/ tests/ scripts/` passes (and `ruff format --check`)
+- [ ] `mypy lummenna/ scripts/` passes
+- [ ] `pytest tests/` passes (coverage floor 50%; canonical CI cell ratchets at 75%)
 - [ ] New code has tests
 - [ ] Public APIs have docstrings
 - [ ] `CHANGELOG.md` updated under `[Unreleased]`
 - [ ] Brand lexicon respected (Memory Palace, Context Window, Dimming, etc.)
+- [ ] I agree to the Lummenna CLA (see [CONTRIBUTING.md](CONTRIBUTING.md#contributor-license-agreement-cla))
 
 ## Related Issues
 

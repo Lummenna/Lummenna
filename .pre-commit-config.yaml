@@ -2,13 +2,13 @@
 
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.3.0
+    rev: v0.17.7
     hooks:
       - id: ruff
         args: [--fix]
-        files: ^lummenna/
+        files: ^(lummenna|tests|scripts)/
       - id: ruff-format
-        files: ^lummenna/
+        files: ^(lummenna|tests|scripts)/
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v4.5.0
@@ -40,7 +40,7 @@ repos:
     hooks:
       - id: mypy
         additional_dependencies: [types-all]
-        files: ^lummenna/
+        files: ^(lummenna|scripts)/
         args: [--ignore-missing-imports]
 
   - repo: https://github.com/gitleaks/gitleaks

@@ -1,0 +1,25 @@
+# EditorConfig: https://editorconfig.org
+# Keeps contributor editors aligned with the repo's formatting:
+# ruff line-length = 100, LF endings, 4-space Python, 2-space YAML/TOML.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.py]
+indent_style = space
+indent_size = 4
+max_line_length = 100
+
+[*.{yml,yaml,toml}]
+indent_style = space
+indent_size = 2
+
+[*.md]
+indent_style = space
+indent_size = 2
+# Two trailing spaces are a meaningful markdown line break — do not trim.
+trim_trailing_whitespace = false

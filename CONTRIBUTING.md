@@ -2,16 +2,28 @@
 
 Thank you for considering contributing to Lummenna. Every contribution — code, documentation, design, testing, or community support — helps local AI agents develop minds of their own.
 
+New here? Start with the [`good first issue`](https://github.com/Lummenna/Lummenna/labels/good%20first%20issue) label, or one of the [high-impact areas](#high-impact-areas) below.
+
 ---
 
 ## Code of Conduct
 
-This project adheres to a standard of respect, inclusivity, and intellectual honesty. We expect all contributors to:
+This project adheres to a standard of respect, inclusivity, and intellectual honesty. The full [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) applies to every project space; reports go to conduct@lummenna.ai and are reviewed promptly and fairly.
 
-- Be respectful in all interactions
-- Welcome newcomers and help them learn
-- Accept constructive criticism gracefully
-- Focus on what is best for the community and the project
+---
+
+## Ways to Contribute
+
+- **Code** — features, fixes, refactors (see [Contributing Code](#3-contributing-code))
+- **Tests & benchmarks** — several modules lack dedicated tests; measured benchmark artifacts on real hardware are highly valued
+- **Documentation** — README, SECURITY, INTEGRATIONS, docstrings, whitepapers
+- **Community** — answer questions, review pull requests, report bugs with clean reproductions
+
+### High-impact areas
+
+- **Run the full BEIR harness** — generate leaderboard-scale retrieval benchmark results.
+- **Run the perf suite on real hardware** — RAM/latency footprint claims need measured artifacts (RPi5, Jetson, x86_64).
+- **Write tests** — several modules lack dedicated test files. Pick one and add coverage.
 
 ---
 
@@ -40,39 +52,40 @@ represent and agree that:
 4. **No obligation.** QuantumindSSI is not obligated to use or include your
    contribution.
 
-**How to sign:** For your first contribution, add your name to `AUTHORS` and
-include the line `I agree to the Lummenna CLA (see CONTRIBUTING.md).` in your pull
-request description. For significant contributions, a signed CLA may be
-requested and stored privately outside the public repository.
+**How to sign:** for your first contribution, add your name to `AUTHORS` and
+tick the CLA checkbox in the pull request template (it states: *I agree to the
+Lummenna CLA (see CONTRIBUTING.md)*). For significant contributions, a signed
+CLA may be requested and stored privately outside the public repository.
 
 > Without an agreed CLA, contributions **cannot be merged**, because they could
 > not lawfully be offered under the commercial license.
 
 ---
 
-## How to Contribute
-
-### 0. Commit identity policy (enforced)
-
-Every commit and push to `origin/main` **must be made by the `Lummenna`
-account**. This is enforced at two layers:
-
-- **Server-side (authoritative):** a GitHub repository ruleset on the default
-  branch requires the commit *author* and *committer* email to be the
-  `Lummenna` account's address. Non-conforming pushes are rejected by
-  GitHub.
-- **Local (fast feedback):** versioned git hooks in `.githooks/` block commits
-  and pushes with the wrong identity before they leave your machine.
-
-Enable the local checks once after cloning:
+## Development Setup
 
 ```bash
-./scripts/setup-identity.sh
+git clone https://github.com/<your-fork>/Lummenna.git
+cd Lummenna
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev,mcp,langchain]"   # CI-parity extras; "[dev]" alone covers most work
+pre-commit install                       # optional: local lint/format/secrets hooks
 ```
 
-This sets `core.hooksPath=.githooks` and your local commit identity. Pushing
-also requires a token with write access on the `Lummenna` account (and the
-`workflow` scope when changing `.github/workflows/`).
+Python 3.10–3.12 (CI's canonical cell is 3.12). Run the same gates CI runs:
+
+```bash
+ruff check lummenna/ tests/ scripts/
+ruff format --check lummenna/ tests/ scripts/
+mypy lummenna/ scripts/ --ignore-missing-imports
+pytest -q                                  # coverage floor 50%; canonical cell ratchets at 75%
+python -m lummenna.dev <changed-files>     # guardrail scan (AGENTS.md Rules 1–3)
+```
+
+---
+
+## How to Contribute
 
 ### 1. Reporting Bugs
 
@@ -81,17 +94,8 @@ Before opening an issue:
 1. Search existing issues to avoid duplicates
 2. Test against the latest `main` branch
 
-When reporting, include:
-
-```markdown
-**Device:** (e.g., Raspberry Pi 5 4GB, x86_64 desktop)
-**Lummenna version:** (e.g., 0.1.0)
-**Python version:** (e.g., 3.12.3)
-**What happened:**
-**What you expected:**
-**Steps to reproduce:**
-**Relevant logs:** (with `[LUMMENNA:*]` prefix lines)
-```
+When reporting, use the bug report template — it asks for device, versions,
+reproduction steps, and logs (with `[LUMMENNA:*]` prefix lines).
 
 ### 2. Suggesting Features
 
@@ -103,23 +107,22 @@ Open a GitHub Discussion first for major features. For small enhancements, an is
 
 ### 3. Contributing Code
 
-#### Development Setup
-
-```bash
-git clone https://github.com/Lummenna/Lummenna.git
-cd lummenna
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
-```
-
 #### Code Standards
 
-- **Lint:** `ruff check lummenna/` must pass
-- **Tests:** `pytest tests/` must pass with >50% coverage (target: >70%)
-- **Types:** Add type hints for new public APIs
+- **Lint & format:** `ruff check` + `ruff format --check` over `lummenna/`,
+  `tests/`, and `scripts/` — ruff 0.17.7, the version CI pins; `pre-commit`
+  runs the same tools on the same scopes
+- **Types:** `mypy lummenna/ scripts/ --ignore-missing-imports` must pass;
+  add type hints for new public APIs
+- **Tests:** `pytest tests/` must pass. Coverage floor is 50%; the canonical
+  CI cell (ubuntu / 3.12) ratchets at 75% — raise the floor after each release,
+  never lower it in the same change
+- **Guardrails:** generated code is scanned by `python -m lummenna.dev`
+  (AGENTS.md Rules 1–3: no vaporware, no false claims, roadmap ≠ present
+  capability) — keep it passing on changed files
 - **Docstrings:** Google-style for all public modules/classes/functions
-- **Naming:** Follow the twin-force lexicon (room, locus, dim, illuminate — not delete, slot, fetch)
+- **Naming:** follow the twin-force lexicon (room, locus, dim, illuminate —
+  not delete, slot, fetch)
 
 #### Branch Naming
 
@@ -146,13 +149,14 @@ refactor: simplify TFC state machine transitions
 #### Pull Request Process
 
 1. Fork the repository
-2. Create a feature branch
+2. Create a feature branch (see naming above)
 3. Make your changes with tests
-4. Run `ruff check lummenna/` and `pytest tests/`
+4. Run the gates above (`ruff`, `mypy`, `pytest`, guardrails)
 5. Update `CHANGELOG.md` under `[Unreleased]`
-6. Open a PR with a clear description and reference any related issues
-7. Address review feedback
-8. A maintainer will merge when CI passes and review is approved
+6. Open a PR against `main`: clear description, linked issues (`Fixes #…`),
+   and the CLA checkbox ticked
+7. Address review feedback; a maintainer merges when CI passes and review
+   is approved
 
 ---
 
@@ -190,15 +194,16 @@ The forgetting stack is L1-L4. If you need L5:
 ## Documentation Contributions
 
 Docs live in:
+
 - `README.md` — project overview and quickstart
 - `SECURITY.md` — security model and disclosure policy
 - `INTEGRATIONS.md` — supported integration setup
+- `docs/design/` — architecture decision records (ADRs)
+- `docs/whitepaper/` — research papers and whitepapers
 - Inline docstrings — API reference
 
-The local `docs/` directory contains internal development and brand material and
-is intentionally excluded from Git. Do not reference it from public changes.
-
 When documenting:
+
 - Use the Lummenna lexicon (Memory Palace, Context Window, Dimming, Consolidation, etc.)
 - Provide working code examples
 - Include expected output where helpful
@@ -222,6 +227,7 @@ def test_consolidation_creates_summary_chunk(db_conn, mock_embedder):
 ### Integration Tests
 
 Use `tests/conftest.py` fixtures:
+
 - `db_conn` — in-memory SQLite with full schema
 - `mock_embedder` — deterministic embedding generator
 - `test_config` — generic device profile
@@ -244,6 +250,34 @@ Contributors are recognized as **Luminary** members. Significant contributions r
 - Attribution in `CHANGELOG.md` and release notes
 - Luminary badge in GitHub profile
 - Optional: enamel pin for major architectural contributions
+
+---
+
+## For Maintainers
+
+### Commit identity policy (enforced locally)
+
+Every commit and push that lands on `main` is made by the `Lummenna` account.
+Versioned git hooks in `.githooks/` block commits and pushes made with any
+other identity before they leave a maintainer's machine. Enable them once
+after cloning:
+
+```bash
+./scripts/setup-identity.sh
+```
+
+This sets `core.hooksPath=.githooks` and your local commit identity to the
+`Lummenna` account. Pushing also requires a token with write access on the
+`Lummenna` account (and the `workflow` scope when changing
+`.github/workflows/`).
+
+> **Contributors do not run `setup-identity.sh`.** Commit from your own fork
+> with your own identity — the CLA (above) is what makes your contribution
+> mergeable.
+
+Server-side branch protection on `main` (required status checks, PR-only
+merges) is planned once the CI gates are green there; until then the hooks
+are the enforcement layer.
 
 ---
 
