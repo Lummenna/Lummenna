@@ -123,7 +123,7 @@ def test_negative_step_lowers_the_same_weights(memory_db):
 
 def test_step_is_bounded_and_never_negative():
     """A burst of identical signals cannot break the non-negative contract."""
-    weights = {key: LEARNING_RATE for key in FACTOR_KEYS}
+    weights = dict.fromkeys(FACTOR_KEYS, LEARNING_RATE)
     factors = [1.0] * len(FACTOR_KEYS)
     for _ in range(200):
         weights = apply_online_step(weights, factors, positive=False)
@@ -166,8 +166,7 @@ def test_session_turn_feedback_is_attributed_to_the_session(mem, session):
     )
 
     row = mem.conn.execute(
-        "SELECT session_id, turn_id FROM feedback_log WHERE chunk_id = ? "
-        "ORDER BY feedback_id DESC",
+        "SELECT session_id, turn_id FROM feedback_log WHERE chunk_id = ? ORDER BY feedback_id DESC",
         (chunk_id,),
     ).fetchone()
     assert row["session_id"] == session.session_id
@@ -289,7 +288,7 @@ def test_store_uses_learned_weights_not_defaults(mem):
 
     # A distinctive weight set makes the two expectations unmistakably unequal;
     # a bounded nudge from one step could otherwise coincide by rounding.
-    learned = {key: 0.9 for key in FACTOR_KEYS}
+    learned = dict.fromkeys(FACTOR_KEYS, 0.9)
     update_vm_weights(mem.conn, "alice", learned)
     mem.conn.commit()
 
@@ -323,7 +322,7 @@ def test_conversation_turn_uses_scoped_learned_weights(mem):
     from lummenna.force.mnemonic.user_profile import update_vm_weights
     from lummenna.force.mnemonic.value_model import compute_vm
 
-    learned = {key: 0.9 for key in FACTOR_KEYS}
+    learned = dict.fromkeys(FACTOR_KEYS, 0.9)
     update_vm_weights(mem.conn, "alice", learned)
     mem.conn.commit()
 

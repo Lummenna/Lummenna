@@ -1775,7 +1775,7 @@ def _dashboard_data_impl(request: Request, conn: sqlite3.Connection) -> Dashboar
         """,
         (tenant_id,),
     ).fetchall()
-    resolution_counts = {stage: 0 for stage in ("FP32", "FP16", "INT8", "BINARY")}
+    resolution_counts = dict.fromkeys(("FP32", "FP16", "INT8", "BINARY"), 0)
     for row in resolution_rows:
         if row["resolution"] in resolution_counts:
             resolution_counts[row["resolution"]] = row["chunks"]
@@ -2107,9 +2107,9 @@ def aml_status() -> dict:
     """
     config = _get_config()
     with pooled_conn() as conn:
-        sample_rooms = conn.execute(
-            "SELECT COUNT(*) FROM room WHERE name LIKE 'aml.%'"
-        ).fetchone()[0]
+        sample_rooms = conn.execute("SELECT COUNT(*) FROM room WHERE name LIKE 'aml.%'").fetchone()[
+            0
+        ]
         stored = conn.execute(
             "SELECT COUNT(*) FROM chunk c JOIN room r ON r.room_id = c.room_id "
             "WHERE r.name LIKE 'aml.%' AND c.valid_to IS NULL"

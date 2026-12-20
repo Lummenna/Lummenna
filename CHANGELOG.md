@@ -9,7 +9,38 @@ All notable changes to Lummenna will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **CI runs on every branch, and every gate is harder.** `push`/`pull_request`
+  now trigger on `branches: ["**"]`, so topic branches get the same
+  lint/type/test pipeline as main before merge. Ruff is pinned to `0.17.7` and
+  `scripts/` joins check + format (the licence-key handlers were never linted).
+  mypy now covers `scripts/`. The guardrails gate no longer resolves its diff
+  base to `origin/main` on push — where it equals HEAD, so the changed-file
+  diff was always empty and the gate passed without scanning anything: PRs
+  compare against the base branch, pushes against the pre-push SHA, and when no
+  predecessor exists the whole tree is scanned instead of silently skipping.
+  The build job now waits on `guardrails` and smoke-tests the built wheel in a
+  clean venv — the packaging path rewrite can otherwise pass build+twine while
+  the wheel stays unimportable. The test job pins Node 22, gates the waitlist
+  Pages Function test and a 75% line-coverage ratchet on the canonical cell,
+  and dedupes the coverage-artifact upload.
+
 ### Fixed
+- **Lint debt surfaced by the ruff bump:** 8 pre-existing violations (C420 ×4,
+  SIM905 ×3, I001 ×1) across `lummenna/api/server.py` and the test suite, plus
+  11 files not conforming to `ruff format` — all fixed so the tightened gates
+  are green on landing. `scripts/` itself is clean under check.
+- **The type-check gate had a standing failure:** `langgraph.py::_ensure_room`
+  returned an `Any`-narrowed attribute under `warn_return_any`; the value is
+  always set on both branches, so the return is now explicitly an `int`.
+- **`/favicon.svg` 404'd in the API server:** the route and its test existed
+  but the asset file was missing from the repo; restored the brand SVG so
+  `test_favicon_is_served_locally` passes.
+- **`lummenna mcp --help` assertions under CI colours:** Typer's Rich option
+  highlighter splits `--check` into separately styled `-` and `-check` spans
+  when `GITHUB_ACTIONS` forces terminal mode, so
+  `test_bare_mcp_is_not_a_subcommand_group` now strips SGR escapes before
+  matching the help text.
 - **`tests/test_conversation_edge.py::test_feedback_for_unknown_chunk_is_rejected`**
   asserted a *union* of `sqlite3.IntegrityError` / `FeedbackLogError`, so the
   contract was unpinned: a regression back to a raw FK violation — or a

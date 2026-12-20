@@ -128,7 +128,10 @@ class LummennaCheckpointSaver(_LummennaSaverBase):
             )
             self._room_id = cur.lastrowid
             conn.commit()
-        return self._room_id
+        # Both branches above assign, so the value is always set here. int()
+        # restores the declared return type after the Any-typed connection
+        # narrowed the attribute (mypy warn_return_any).
+        return int(self._room_id)
 
     def _resolve_locus(self, thread_id: str) -> int:
         room_id = self._ensure_room()

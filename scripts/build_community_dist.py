@@ -173,9 +173,7 @@ def main() -> int:
         published = publish_artifacts(
             output, artifacts, replace_unpublished=args.replace_unpublished
         )
-    checksum_path = write_checksums(
-        output, published, replace_unpublished=args.replace_unpublished
-    )
+    checksum_path = write_checksums(output, published, replace_unpublished=args.replace_unpublished)
     for artifact in (*published, checksum_path):
         print(artifact)
     return 0

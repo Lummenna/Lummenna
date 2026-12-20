@@ -11,6 +11,7 @@ enough to pin:
    stdout, which the JSON-RPC framing owns.
 """
 
+import re
 from pathlib import Path
 from unittest.mock import patch
 
@@ -28,6 +29,12 @@ pytestmark = pytest.mark.skipif(
 )
 
 runner = CliRunner()
+
+# Rich emits SGR styling when Typer is forced into terminal mode (CI sets
+# GITHUB_ACTIONS=true), and its option highlighter wraps "--check" in two
+# separately styled spans ("-" and "-check"). Strip the escapes before
+# asserting on help text so the check is about content, not colour codes.
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
 @pytest.fixture
@@ -72,9 +79,10 @@ class TestCommandRegistration:
         """
         result = runner.invoke(app, ["mcp", "--help"])
         assert result.exit_code == 0
-        assert "--check" in result.output
+        output = _ANSI_RE.sub("", result.output)
+        assert "--check" in output
         # A command group would advertise sub-commands here.
-        assert "Commands" not in result.output
+        assert "Commands" not in output
 
 
 class TestPreflightFailures:
