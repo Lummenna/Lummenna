@@ -6,6 +6,12 @@ name: Self-hosted validation
 # repository must never be pointed at untrusted workflows (fork pull
 # requests) without isolation — dispatch keeps every run maintainer-initiated.
 #
+# Uses the machine's own Python 3.12 (Homebrew) in a project venv — no
+# actions/setup-python: its hosted-runner tool-cache path (/Users/runner)
+# does not exist on self-hosted macOS runners. The venv lives in the
+# workspace and persists between runs (checkout does not clean untracked
+# files), so repeat runs skip most of the dependency install.
+#
 # Mirrors the canonical CI cell (ubuntu / 3.12) gates: ruff check + format,
 # mypy, the waitlist Pages-Function test, the pytest suite with its coverage
 # floor and ratchet. The guardrails scan is context-dependent (base/head
@@ -30,35 +36,30 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-
-      - name: Install dependencies
+      - name: Set up environment
         run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev,mcp,langchain]"
-          pip install ruff==0.17.7
+          /opt/homebrew/bin/python3.12 -m venv .venv-ci
+          .venv-ci/bin/python -m pip install --upgrade pip
+          .venv-ci/bin/pip install -e ".[dev,mcp,langchain]"
+          .venv-ci/bin/pip install ruff==0.17.7
 
       - name: Lint & format
         run: |
-          ruff check lummenna/ tests/ scripts/
-          ruff format --check lummenna/ tests/ scripts/
+          .venv-ci/bin/ruff check lummenna/ tests/ scripts/
+          .venv-ci/bin/ruff format --check lummenna/ tests/ scripts/
 
       - name: Type check
-        run: mypy lummenna/ scripts/ --ignore-missing-imports
+        run: .venv-ci/bin/mypy lummenna/ scripts/ --ignore-missing-imports
 
       - name: Test the Pages Function
-        # The machine's Node is used directly (no setup-node needed).
-        run: node --test tests/waitlist.test.mjs
+        run: /opt/homebrew/bin/node --test tests/waitlist.test.mjs
 
       - name: Test with coverage
-        run: pytest -q --tb=short --cov=lummenna --cov-report=term-missing --cov-report=json --cov-fail-under=50
+        run: .venv-ci/bin/pytest -q --tb=short --cov=lummenna --cov-report=term-missing --cov-report=json --cov-fail-under=50
 
       - name: Coverage ratchet
         run: |
-          python - <<'PY'
+          .venv-ci/bin/python - <<'PY'
           import json
           from pathlib import Path
 
