@@ -1,0 +1,70 @@
+name: Self-hosted validation
+
+# Runs the test gates on a self-hosted runner (maintainer hardware) instead
+# of GitHub-hosted runners, so results can be validated on controlled
+# machines. Manual trigger only: a self-hosted runner on a public
+# repository must never be pointed at untrusted workflows (fork pull
+# requests) without isolation — dispatch keeps every run maintainer-initiated.
+#
+# Mirrors the canonical CI cell (ubuntu / 3.12) gates: ruff check + format,
+# mypy, the waitlist Pages-Function test, the pytest suite with its coverage
+# floor and ratchet. The guardrails scan is context-dependent (base/head
+# diff) and stays in the main CI workflow.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: selfhosted-validation
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate (self-hosted)
+    runs-on: [self-hosted, lummenna]
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,mcp,langchain]"
+          pip install ruff==0.17.7
+
+      - name: Lint & format
+        run: |
+          ruff check lummenna/ tests/ scripts/
+          ruff format --check lummenna/ tests/ scripts/
+
+      - name: Type check
+        run: mypy lummenna/ scripts/ --ignore-missing-imports
+
+      - name: Test the Pages Function
+        # The machine's Node is used directly (no setup-node needed).
+        run: node --test tests/waitlist.test.mjs
+
+      - name: Test with coverage
+        run: pytest -q --tb=short --cov=lummenna --cov-report=term-missing --cov-report=json --cov-fail-under=50
+
+      - name: Coverage ratchet
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          percent = json.loads(Path("coverage.json").read_text(encoding="utf-8"))["totals"]["percent_covered"]
+          floor = 75.0
+          print(f"line coverage {percent:.2f}% (floor {floor:.0f}%)")
+          if percent < floor:
+              raise SystemExit(f"coverage regressed below {floor:.0f}%")
+          PY
