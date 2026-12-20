@@ -134,7 +134,12 @@ jobs:
           # the base to `origin/main` on push-to-main, where it equals HEAD, so
           # the diff was always empty and the gate passed without scanning.
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            git fetch --depth=1 origin "$BASE_REF"
+            # Fetch the base WITHOUT --depth: a depth-limited fetch leaves a
+            # shallow boundary on the base side, and once the base branch has
+            # moved since the last PR sync the three-dot diff cannot walk back
+            # to the merge base ("fatal: no merge base", exit 128). The repo
+            # history is small, so the full fetch is cheap.
+            git fetch --no-tags origin "$BASE_REF"
             RANGE="origin/$BASE_REF...HEAD"
           else
             if [ -z "$BEFORE_SHA" ] || [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
@@ -143,7 +148,7 @@ jobs:
               BASE="$BEFORE_SHA"
             fi
             if ! git rev-parse --verify --quiet "$BASE^{commit}" > /dev/null; then
-              git fetch --depth=1 origin "$BASE" || true
+              git fetch --no-tags origin "$BASE" || true
             fi
             if git rev-parse --verify --quiet "$BASE^{commit}" > /dev/null; then
               RANGE="$BASE..HEAD"
