@@ -54,12 +54,12 @@ requested and stored privately outside the public repository.
 
 ### 0. Commit identity policy (enforced)
 
-Every commit and push to `origin/main` **must be made by the `QuantumindSSI`
+Every commit and push to `origin/main` **must be made by the `Lummenna`
 account**. This is enforced at two layers:
 
 - **Server-side (authoritative):** a GitHub repository ruleset on the default
   branch requires the commit *author* and *committer* email to be the
-  `QuantumindSSI` account's address. Non-conforming pushes are rejected by
+  `Lummenna` account's address. Non-conforming pushes are rejected by
   GitHub.
 - **Local (fast feedback):** versioned git hooks in `.githooks/` block commits
   and pushes with the wrong identity before they leave your machine.
@@ -71,7 +71,7 @@ Enable the local checks once after cloning:
 ```
 
 This sets `core.hooksPath=.githooks` and your local commit identity. Pushing
-also requires a token with write access on the `QuantumindSSI` account (and the
+also requires a token with write access on the `Lummenna` account (and the
 `workflow` scope when changing `.github/workflows/`).
 
 ### 1. Reporting Bugs
@@ -106,7 +106,7 @@ Open a GitHub Discussion first for major features. For small enhancements, an is
 #### Development Setup
 
 ```bash
-git clone https://github.com/QuantmindSSI/lummenna.git
+git clone https://github.com/Lummenna/Lummenna.git
 cd lummenna
 python3 -m venv .venv
 source .venv/bin/activate
@@ -191,7 +191,6 @@ The forgetting stack is L1-L4. If you need L5:
 
 Docs live in:
 - `README.md` — project overview and quickstart
-- `DEPLOYMENT.md` — production guide
 - `SECURITY.md` — security model and disclosure policy
 - `INTEGRATIONS.md` — supported integration setup
 - Inline docstrings — API reference
@@ -250,7 +249,7 @@ Contributors are recognized as **Luminary** members. Significant contributions r
 
 ## Questions?
 
-- GitHub Discussions: https://github.com/QuantmindSSI/lummenna/discussions
+- GitHub Discussions: https://github.com/Lummenna/Lummenna/discussions
 - Matrix: #lummenna:matrix.org
 - Security: security@lummenna.ai
 

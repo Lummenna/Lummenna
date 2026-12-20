@@ -3,30 +3,24 @@
 # repository. Sourced by the pre-commit and pre-push hooks.
 #
 # Policy (project rule): every commit and push to origin must be made by the
-# QuantumindSSI account. GitHub attributes a commit to that account only when
+# Lummenna account. GitHub attributes a commit to that account only when
 # the author/committer email is one of the addresses verified on the account —
 # in practice the GitHub-provided noreply address below (or the account's
 # verified primary email, added here if you use it).
 
-# Canonical GitHub noreply identity for the QuantumindSSI account (numeric id
+# Canonical GitHub noreply identity for the Lummenna account (numeric id
 # prefix is what GitHub uses to map the commit to the account).
-ALLOWED_NAME="QuantumindSSI"
+ALLOWED_NAME="Lummenna"
 ALLOWED_EMAILS=(
-  "277343853+QuantumindSSI@users.noreply.github.com"
-  # Account's verified primary email. GitHub stamps this as the author of
-  # squash/rebase merges performed in the web UI (e.g. main HEAD b1417cb), all
-  # correctly attributed to author.login = QuantumindSSI. Without it, pulling a
-  # web-merged commit back into a topic branch would trip this hook.
-  "admin@quantumindssi.com"
+  "367489562+Lummenna@users.noreply.github.com"
 )
 
 # Committer emails permitted IN ADDITION to the author allow-list. GitHub's
 # web merge bot ("web-flow") commits merges as noreply@github.com while the
-# author remains the QuantumindSSI account — this is a trusted server-side
+# author remains the Lummenna account — this is a trusted server-side
 # identity, so it is allowed for the committer slot only, never the author.
 ALLOWED_COMMITTER_EMAILS=(
-  "277343853+QuantumindSSI@users.noreply.github.com"
-  "admin@quantumindssi.com"
+  "367489562+Lummenna@users.noreply.github.com"
   "noreply@github.com"
 )
 

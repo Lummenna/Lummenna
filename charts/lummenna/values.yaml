@@ -13,13 +13,12 @@
 image:
   # Must match what .github/workflows/docker-publish.yml actually pushes, which
   # is ghcr.io/${{ github.repository_owner }}/lummenna, lowercased by
-  # docker/metadata-action. The owner is the organisation QuantmindSSI (no "u"),
-  # not the personal account QuantumindSSI. The previous value carried the "u"
-  # and so named an image that is never published.
+  # docker/metadata-action. The owner is the GitHub organisation (Lummenna),
+  # lowercased.
   #
   # No image is pullable yet: publishing is tracked in ROADMAP.md. Until then
   # this chart cannot deploy without an image built and pushed by hand.
-  repository: ghcr.io/quantmindssi/lummenna
+  repository: ghcr.io/lummenna/lummenna
   tag: ""            # defaults to .Chart.AppVersion
   pullPolicy: IfNotPresent
 

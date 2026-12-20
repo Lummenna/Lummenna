@@ -1,7 +1,7 @@
 name: Docker Publish
 
 # Publishes the runtime image to two registries:
-#   * GHCR: public distribution (docker pull ghcr.io/quantmindssi/lummenna)
+#   * GHCR: public distribution (docker pull ghcr.io/lummenna/lummenna)
 #   * ACR   — private pull source for AKS (deploy-aks.yml pulls from here)
 #
 # Both push identical semver + sha tags so a given release is bit-for-bit the

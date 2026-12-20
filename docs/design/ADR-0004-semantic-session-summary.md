@@ -2,7 +2,7 @@
 
 - **Status:** Accepted — **implemented** (Community, shipped 2026-12-10)
 - **Date:** 2026-12-10
-- **Implements:** `docs/MULTI-AGENT-PLAN.md`, phase MA-S3
+- **Implements:** phase MA-S3
 - **Supersedes:** none
 - **Related:** ADR-0002 (MA-S session persistence); ADR-0003 (MA-S2 autonomous checkpoint — this ADR's extractive counterpart); MA-6 (relevance routing — where per-agent semantic routing belongs)
 - **Code:** `lummenna/sessions.py` (`session_focus_vector`, `build_semantic_digest`, `checkpoint_semantic`), `lummenna/api/server.py` (`POST /v1/sessions/{id}/summarize`), `lummenna/integrations/mcp_server.py` (`lummenna_session_summarize`), `lummenna/cli/main.py` (`lummenna session summarize`)

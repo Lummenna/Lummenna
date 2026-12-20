@@ -80,7 +80,7 @@ All notable changes to Lummenna will be documented in this file.
     `X-API-Key`; Community identifies agents but does not authenticate them
     (that is MA-1 / EP-P3, unbuilt).
   - Design authority: `docs/design/ADR-0002-agent-session-persistence.md`;
-    phase MA-S of `docs/MULTI-AGENT-PLAN.md`.
+    phase MA-S.
 - **Autonomous session checkpointing (MA-S2, Community).** The idle maintenance
   pass checkpoints finished, un-checkpointed agent work with no caller involved,
   closing the two operational gaps MA-S left: sessions expiring at the TTL while
@@ -150,7 +150,7 @@ All notable changes to Lummenna will be documented in this file.
     MA-3/MA-4 to 0009, MA-7 to 0010. ADR-0001 and the plan are renumbered in the
     same change; `tests/test_scope_matrix.py` stays failing-first until MA-1.
 
-## [1.0.1rc1] (prepared 2026-09-04, pending website deployment)
+## [1.0.1rc1] (prepared 2026-09-04)
 
 ### Added
 - Community distribution through PyPI and lummenna.com as a versioned wheel and

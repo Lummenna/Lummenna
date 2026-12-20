@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-QuantumindSSI-Commercial
 # Copyright (c) 2025-2026 QuantumindSSI. All rights reserved.
 # NOTE: The durable replay-nonce store in this module is gated as Lummenna Pro
-# (Advanced P2P, see COMMERCIAL-LICENSE.md, P6). Community keeps the
+# (Advanced P2P). Community keeps the
 # process-local store (lummenna.security.crypto.InMemoryNonceStore), which is
 # the default and needs no license.
 """Durable replay-nonce store for the Beam P2P transport.

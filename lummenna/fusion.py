@@ -99,7 +99,7 @@ def fuse_and_rerank(
     this one query before any content is decrypted or scored. Restricting that
     query with ``AND c.tenant_id = ?`` drops cross-tenant candidates *before*
     decryption/scoring, so other tenants' plaintext is never processed in memory
-    (Pro feature ``multi_tenant``; see COMMERCIAL-LICENSE.md). The default tenant
+    (Pro feature ``multi_tenant``). The default tenant
     and schemas predating tenant support are unrestricted. The default tenant
     is still an explicit scope; it is not an administrator wildcard.
     """

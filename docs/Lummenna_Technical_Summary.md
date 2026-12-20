@@ -116,4 +116,4 @@ See CONTRIBUTING.md for setup and guidelines. High-impact areas:
 
 ## Security
 
-Report vulnerabilities via [GitHub Security Advisories](https://github.com/QuantmindSSI/lummenna/security/advisories/new).
+Report vulnerabilities via [GitHub Security Advisories](https://github.com/Lummenna/Lummenna/security/advisories/new).

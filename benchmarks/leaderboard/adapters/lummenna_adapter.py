@@ -63,7 +63,7 @@ class LummennaAdapter:
                 "Stock configuration: hybrid RRF fusion (BM25 + dense + graph), "
                 "default recency shaping, no benchmark-specific tuning"
             ),
-            homepage="https://github.com/QuantumindSSI/lummenna",
+            homepage="https://github.com/Lummenna/Lummenna",
         )
 
     def available(self) -> tuple[bool, str]:

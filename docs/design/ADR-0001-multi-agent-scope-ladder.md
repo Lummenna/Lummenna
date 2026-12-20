@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-09
-- **Implements:** `docs/MULTI-AGENT-PLAN.md`, phase MA-1 (Community, ungated)
+- **Implements:** phase MA-1 (Community, ungated)
 - **Supersedes:** none (first ADR)
 - **Related:** EP-P3 `advanced_auth` (Pro — extends this ADR's identity model with authenticated per-agent credentials); MA-3 (typed records); MA-7 (grants); ROADMAP Phase 4 / MA-5 (MCP transport must resolve the same principal); ADR-0002 (agent session persistence)
 

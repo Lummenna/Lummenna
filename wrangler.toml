@@ -18,8 +18,8 @@
 #   wrangler pages deploy
 #
 # The root matters. Wrangler resolves `functions/` relative to its working
-# directory, not relative to pages_build_output_dir. Deploying from inside
-# website/, or passing `./website` positionally from elsewhere, leaves the
+# directory, not relative to pages_build_output_dir. Deploying from inside the
+# asset directory, or passing it positionally from elsewhere, leaves the
 # Function undiscovered and /api/waitlist a 404. See the header comment in
 # functions/api/waitlist.js.
 

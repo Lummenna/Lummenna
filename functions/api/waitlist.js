@@ -18,7 +18,7 @@
  * directory it is invoked from, not relative to the asset directory passed to
  * `pages deploy`. Kept at the repository root so `wrangler pages deploy`, run
  * from the root with `pages_build_output_dir` configured, picks it up. Placing
- * it under website/ made it invisible and left /api/waitlist a 404.
+ * it elsewhere made it invisible and left /api/waitlist a 404.
  *
  * Required Pages bindings:
  *   DB          D1 database, schema in infra/cloudflare/waitlist_schema.sql

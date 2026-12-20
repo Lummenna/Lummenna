@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -17,7 +16,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MAX_PAGES_FILE_BYTES = 25 * 1024 * 1024
 SOURCE_DATE_EPOCH = "1788480000"  # 2026-09-04T00:00:00Z — the 1.0.1rc1 preparation date
-SIDECAR_NAME = "lummenna-community-1.0.1rc1.Dockerfile"
 STAGED_PATHS = (
     "lummenna",
     "benchmarks/retrieval/results/retrieval_results.json",
@@ -31,14 +29,11 @@ STAGED_PATHS = (
     "COPYRIGHT",
 )
 FORBIDDEN_CONTENT = (
-    b"github.com/QuantmindSSI/lummenna",
+    b"github.com/Lummenna/Lummenna",
     b"licensing@quantumindssi.com",
     b"admin@quantumindssi.com",
     b"lummenna@outlook.com",
     b"incident-2026",
-    b"LICENSE_SIGNING_KEY_CUSTODY",
-    b"ownership-attestation",
-    b"WEB-DEPLOYMENT.md",
     b"pypi-AgEI",
 )
 FORBIDDEN_PATH_PARTS = (
@@ -46,7 +41,6 @@ FORBIDDEN_PATH_PARTS = (
     "/functions/",
     "/scripts/",
     "/tests/",
-    "/website/",
     "/AGENTS.md",
 )
 
@@ -112,28 +106,6 @@ def audit_distribution(archive: Path) -> None:
                 raise RuntimeError(f"{archive.name}:{name} contains private release data")
 
 
-def verify_sidecar(output: Path, wheel: Path, *, replace_unpublished: bool = False) -> Path:
-    """Ensure the published sidecar recipe pins the wheel produced by this build.
-
-    The ``LUMMENNA_WHEEL_SHA256`` pin is a function of the wheel bytes, so it
-    changes with the wheel. ``--replace-unpublished`` rewrites a stale pin the
-    same way it replaces unpublished artifact bytes; without it a stale pin is
-    a hard error, keeping released pins immutable.
-    """
-    sidecar = output / SIDECAR_NAME
-    content = sidecar.read_text(encoding="utf-8")
-    digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
-    if digest not in content:
-        stale_pin = re.search(r"^ARG LUMMENNA_WHEEL_SHA256=([0-9a-f]{64})$", content, re.M)
-        if stale_pin is None or not replace_unpublished:
-            raise RuntimeError(f"{SIDECAR_NAME} does not pin {wheel.name}")
-        content = content.replace(stale_pin.group(1), digest)
-        sidecar.write_text(content, encoding="utf-8")
-    if f"https://lummenna.com/downloads/{wheel.name}" not in content:
-        raise RuntimeError(f"{SIDECAR_NAME} does not download {wheel.name}")
-    return sidecar
-
-
 def checksum_manifest(artifacts: tuple[Path, ...]) -> str:
     """Return deterministic SHA-256 entries for the published artifacts."""
     lines = []
@@ -180,7 +152,7 @@ def main() -> int:
     parser.add_argument(
         "--output",
         type=Path,
-        default=ROOT / "website" / "downloads",
+        default=ROOT / "dist",
         help="Directory that receives the audited release artifacts",
     )
     parser.add_argument(
@@ -201,11 +173,10 @@ def main() -> int:
         published = publish_artifacts(
             output, artifacts, replace_unpublished=args.replace_unpublished
         )
-    sidecar = verify_sidecar(output, published[0], replace_unpublished=args.replace_unpublished)
     checksum_path = write_checksums(
-        output, (*published, sidecar), replace_unpublished=args.replace_unpublished
+        output, published, replace_unpublished=args.replace_unpublished
     )
-    for artifact in (*published, sidecar, checksum_path):
+    for artifact in (*published, checksum_path):
         print(artifact)
     return 0
 

@@ -24,8 +24,7 @@
 //   as a pre-production surface. Do not describe its Static Web App as the
 //   production site, and do not assume a change verified here is verified for
 //   production: Azure Static Web Apps cannot execute Pages Functions and
-//   cannot bind D1, so the waitlist path is untestable on this tier. See
-//   WEB-DEPLOYMENT.md.
+//   cannot bind D1, so the waitlist path is untestable on this tier.
 //
 // Deliberately NOT provisioned, and why:
 //

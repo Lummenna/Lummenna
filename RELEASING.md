@@ -16,8 +16,8 @@ project with these exact values:
 | Field | Value |
 |---|---|
 | PyPI project | `lummenna` |
-| GitHub owner | `QuantmindSSI` |
-| Repository | `lummenna` |
+| GitHub owner | `Lummenna` |
+| Repository | `Lummenna` |
 | Workflow | `release.yml` |
 | Environment | `pypi` |
 
@@ -33,15 +33,15 @@ Run every command in this section from the approved clean host:
 python -m pip install build twine
 python scripts/build_community_dist.py
 python -m twine check \
-  website/downloads/lummenna-*.whl \
-  website/downloads/lummenna-*.tar.gz
+  dist/lummenna-*.whl \
+  dist/lummenna-*.tar.gz
 python -m pytest -q
 ```
 
 The builder refuses to replace an existing same-version artifact or checksum
 manifest. A byte change requires a version increment. The
 `--replace-unpublished` option is permitted only before that version has reached
-PyPI or the production website.
+PyPI.
 
 ## Publish
 

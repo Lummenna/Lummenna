@@ -2,7 +2,7 @@
 
 - **Status:** Accepted — **implemented** (Community, shipped 2026-12-10)
 - **Date:** 2026-12-10
-- **Implements:** `docs/MULTI-AGENT-PLAN.md`, phase MA-S2
+- **Implements:** phase MA-S2
 - **Supersedes:** none
 - **Related:** ADR-0002 (MA-S session persistence — this ADR's write primitive); ADR-0001 (MA-1 principals); EP-P3 (`advanced_auth` — will authenticate what MA-S identifies); ROADMAP Phase 4 / MA-5 (remote transport, where per-session state begins to matter)
 - **Code:** `lummenna/sessions.py` (`sessions_due_for_checkpoint`, `build_digest`, `autonomous_checkpoint`), `lummenna/sleep.py` (the pass that runs it), `lummenna/cli/main.py` (`lummenna session auto-checkpoint`), config bounds in `lummenna/config.py`
