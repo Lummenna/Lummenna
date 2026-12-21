@@ -15,7 +15,7 @@
 <p>
   <a href="https://github.com/Lummenna/Lummenna/actions"><img src="https://img.shields.io/github/actions/workflow/status/Lummenna/Lummenna/ci.yml?branch=main&style=flat-square" alt="CI"></a>
   <a href="https://github.com/Lummenna/Lummenna/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0%20%7C%20Commercial-blue.svg?style=flat-square" alt="License"></a>
-  <img src="https://img.shields.io/badge/python-3.10%2B-blue?style=flat-square" alt="Python">
+  <img src="https://img.shields.io/badge/python-3.10--3.14-blue?style=flat-square" alt="Python">
   <a href="https://codecov.io/gh/Lummenna/Lummenna"><img src="https://img.shields.io/codecov/c/github/Lummenna/Lummenna?style=flat-square" alt="Coverage"></a>
 </p>
 
@@ -56,6 +56,12 @@ lummenna serve
 # Stable dashboard alias at http://localhost:8848/dashboard
 # Local API reference at http://localhost:8848/docs
 ```
+
+> **Python versions.** The source tree supports Python 3.10–3.14; the published
+> `1.0.1rc1` wheel supports 3.10–3.12, so 3.13 and 3.14 need the next release or
+> an install from source. Python 3.14 on macOS needs macOS 14+ on Apple Silicon,
+> because `onnxruntime` ships no other 3.14 Mac build. Python 3.15 is not yet
+> supported: `onnxruntime` and `numba` publish no 3.15 builds.
 
 > **First run needs an embedding model.** The command above performs a one-time
 > network fetch and ONNX export using the heavy `[export]` toolchain. For an

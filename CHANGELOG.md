@@ -26,6 +26,13 @@ All notable changes to Lummenna will be documented in this file.
   and dedupes the coverage-artifact upload.
 
 ### Fixed
+- **Python 3.13 and 3.14 are supported.** `requires-python` was capped at
+  `<3.13` with no recorded reason, so `pip install` on a current Python found no
+  distribution. Every runtime extra resolves to prebuilt wheels on 3.13 and 3.14
+  (Linux, macOS, Windows) and the full suite passes on both; the CI matrix now
+  runs them. Limits: 3.14 on macOS needs macOS 14+ on Apple Silicon (onnxruntime
+  ships no other 3.14 Mac wheel), and 3.15 stays out until onnxruntime and numba
+  publish 3.15 wheels.
 - **Lint debt surfaced by the ruff bump:** 8 pre-existing violations (C420 ×4,
   SIM905 ×3, I001 ×1) across `lummenna/api/server.py` and the test suite, plus
   11 files not conforming to `ruff format` — all fixed so the tightened gates
