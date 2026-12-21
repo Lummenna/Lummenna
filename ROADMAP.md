@@ -2,11 +2,10 @@
 
 This document tracks ongoing and future work for Lummenna.
 
-> **Release status: Community preview prepared.** Version `1.0.1rc1` is built as
-> an audited wheel and corresponding source archive for PyPI and direct
-> distribution from lummenna.com. It has no published container image. The
-> artifacts become public when Trusted Publishing completes. Section 3.3 tracks
-> the remaining stable-release work.
+> **Release status: Community preview published.** Version `1.0.1rc1` is on
+> PyPI as an audited wheel and corresponding source archive
+> (`pip install lummenna`, Python 3.10–3.12). It has no published container image and no
+> git tag. Section 3.3 tracks the remaining stable-release work.
 
 ---
 
@@ -19,8 +18,8 @@ This document tracks ongoing and future work for Lummenna.
 - [x] **Encryption-at-rest inconsistency** — Fixed. Config fields removed from code, all docs aligned to state "not yet implemented, use OS-level encryption."
 
 ### 1.2 SQLite Encryption-at-Rest
-- [ ] Implement SQLCipher integration (`PRAGMA key = ...`) in `get_connection()`
-- [ ] Support Fernet field-level encryption fallback for standard sqlite3
+- [x] Implement SQLCipher integration (`PRAGMA key = ...`) in `get_connection()` — shipped in `lummenna/data/schema.py`, Pro-gated as `encryption_at_rest`
+- [x] Support Fernet field-level encryption fallback for standard sqlite3 — shipped in `lummenna/security/crypto.py`, covered by `tests/test_encryption.py`
 - [x] OS-level encryption guidance (FileVault, BitLocker, LUKS) documented in SECURITY.md
 - [x] File permissions enforcement: `~/.lummenna` is `700` by default
 
@@ -77,8 +76,9 @@ This document tracks ongoing and future work for Lummenna.
 - [ ] Tag the first stable release after the `1.0.1rc1` Community preview. `release.yml` is wired and
       triggers on `v*.*.*`, but no tag has ever been pushed (`git tag -l` is
       empty), so the release workflow has never run.
-- [ ] Publish the source distribution and wheel to PyPI. The `publish-pypi` job
-      exists in `release.yml`; `pip install lummenna` fails until it runs.
+- [x] Publish the source distribution and wheel to PyPI. `1.0.1rc1` is live as
+      a prerelease; `pip install lummenna` selects it on Python 3.10–3.12
+      because no stable version exists yet.
 - [ ] Publish the container image to GHCR. `docker-publish.yml` targets
       `ghcr.io/${{ github.repository_owner }}/lummenna`; no image is currently
       pullable.
@@ -306,13 +306,13 @@ extend the same gate when delivered.
 
 What Lummenna is, stated without inflation:
 
-> Lummenna is a working, unreleased framework for sovereign agentic memory, with
+> Lummenna is a working, pre-release framework for sovereign agentic memory, with
 > lifecycle management and native integrations. It runs entirely on-device and is
 > single-node by design, because the store is single-writer SQLite. Retrieval
 > quality is validated against synthetic corpora in controlled settings; no
 > BEIR/MTEB leaderboard run has been published, so no competitive claim is made
-> against other systems. Nothing has been tagged, published to PyPI, or released
-> as an image.
+> against other systems. The `1.0.1rc1` preview is on PyPI; nothing has been
+> tagged in git or released as a container image.
 
 Earlier revisions of this section described the project as "production-grade".
 That was not supportable: the same repository describes its own Azure surface as
