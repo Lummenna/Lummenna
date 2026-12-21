@@ -306,7 +306,7 @@ single-node by design, because the store is single-writer SQLite; the Helm chart
 | **MCP server** | Working | 14 tools (search, store, assemble, turn, feedback, status, dashboard, plus 7 agent-session tools: start, list, resume, turn, checkpoint, close, reopen). |
 | **LangChain** | Working | LummennaChatMemory adapter (requires `langchain` package). |
 | **LangGraph** | Working | LummennaCheckpointSaver (requires `langgraph` package). |
-| **Encryption-at-rest** | Implemented, opt-in | SQLCipher (full-DB) or Fernet (field-level) via `LUMMENNA_DATABASE_ENCRYPTION_MODE`. Default is `none` — enable it or use OS-level disk encryption. |
+| **Encryption-at-rest** | Pro — license required | SQLCipher (full-DB) or Fernet (field-level) via `LUMMENNA_DATABASE_ENCRYPTION_MODE` require a valid Pro license. Community default is `none`; use OS-level disk encryption for community deployments. |
 | **BEIR benchmarks** | Partially evaluated | 500-doc/20-query subset results available. Full-corpus evaluation deferred to HPC. |
 | **P2P sharing** | Working | Beam protocol with AES-256-GCM encryption, HMAC-SHA256 signing, replay protection. Requires p2p key. Replay nonces are process-local by default; durable (restart-surviving) nonces are Pro via `LUMMENNA_P2P_REPLAY_STORE=persistent`. |
 
