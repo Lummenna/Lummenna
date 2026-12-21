@@ -214,7 +214,7 @@ jobs:
         # The runner image's Node version floats; pin it so a Node release
         # cannot change the test runner's behaviour between runs.
         if: matrix.os == 'macos-latest' && matrix.python-version == '3.12'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
