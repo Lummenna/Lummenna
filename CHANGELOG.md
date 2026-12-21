@@ -67,6 +67,11 @@ All notable changes to Lummenna will be documented in this file.
   - Also fixed while there: `MA1_SCHEMA_VERSION` was `7` (the MA-S version) so
     the gate would have believed MA-1 had already landed. It is now `8`, matching
     the migration MA-1 reserves.
+- **`RELIABILITY_BY_SOURCE` coverage check survives `python -O`** (#12): the
+  module-level `assert` in `value_model.py` was stripped under `-O`, so a source
+  type added without a reliability weight passed import. It is now
+  `check_reliability_coverage()`, which raises a `ValueError` naming the missing
+  and unexpected keys. Clears the guardrail's last `no-assert-validation` finding.
 
 ### Changed
 - README "State of the Project": the test row claimed "662 passing, 11 skipped
