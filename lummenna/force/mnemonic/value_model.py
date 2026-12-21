@@ -27,8 +27,24 @@ RELIABILITY_BY_SOURCE: dict[str, float] = {
     "import": 0.6,
     "p2p_share": 0.5,
 }
-# The map must cover exactly the documented source types.
-assert set(RELIABILITY_BY_SOURCE) == set(SOURCE_TYPES)
+
+
+def check_reliability_coverage(reliability: dict[str, float], source_types: frozenset[str]) -> None:
+    """Raise unless ``reliability`` has a weight for exactly the ``source_types``.
+
+    Runs at import so a source type added without a weight fails at startup,
+    including under ``python -O`` where an ``assert`` would be stripped.
+    """
+    missing = sorted(source_types - reliability.keys())
+    extra = sorted(reliability.keys() - source_types)
+    if missing or extra:
+        raise ValueError(
+            "RELIABILITY_BY_SOURCE must cover exactly SOURCE_TYPES; "
+            f"missing {missing}, unexpected {extra}"
+        )
+
+
+check_reliability_coverage(RELIABILITY_BY_SOURCE, SOURCE_TYPES)
 
 # Default weights for cold-start user (untrained)
 DEFAULT_WEIGHTS = {
