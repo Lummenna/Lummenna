@@ -1,6 +1,7 @@
 from lummenna.force.mnemonic.value_model import (
     DEFAULT_WEIGHTS,
     FACTOR_KEYS,
+    check_reliability_coverage,
     compute_vm,
     extract_factors,
     learn_weights_from_feedback,
@@ -91,3 +92,17 @@ def test_learn_weights_from_feedback_insufficient_data():
 def test_learn_weights_from_feedback_wrong_type_raises():
     with __import__("pytest").raises(TypeError):
         learn_weights_from_feedback("not_a_connection")
+
+
+def test_check_reliability_coverage_accepts_exact_match():
+    check_reliability_coverage({"a": 0.5, "b": 0.5}, frozenset({"a", "b"}))
+
+
+def test_check_reliability_coverage_names_missing_source():
+    with __import__("pytest").raises(ValueError, match=r"missing \['b'\]"):
+        check_reliability_coverage({"a": 0.5}, frozenset({"a", "b"}))
+
+
+def test_check_reliability_coverage_names_unexpected_source():
+    with __import__("pytest").raises(ValueError, match=r"unexpected \['c'\]"):
+        check_reliability_coverage({"a": 0.5, "c": 0.5}, frozenset({"a"}))
