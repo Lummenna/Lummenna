@@ -10,6 +10,11 @@ All notable changes to Lummenna will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+- **ROADMAP marks shipped work as shipped** (#11): SQLCipher/Fernet encryption
+  at rest and the `1.0.1rc1` PyPI publish were still listed as unbuilt. Both are
+  ticked with pointers to the code, and the release-status banner and Honest
+  Claim Posture now say the preview is on PyPI (Python 3.10–3.12). The stable
+  tag and container image stay open.
 - **CI runs on every branch, and every gate is harder.** `push`/`pull_request`
   now trigger on `branches: ["**"]`, so topic branches get the same
   lint/type/test pipeline as main before merge. Ruff is pinned to `0.17.7` and
