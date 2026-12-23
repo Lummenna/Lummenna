@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "lummenna"
 version = "1.0.1rc1"
 description = "Twin-force memory and context framework for sovereign AI agents"
-requires-python = ">=3.10,<3.13"
+requires-python = ">=3.10,<3.15"
 readme = "PACKAGE-README.md"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE", "LICENSES/*.txt"]
@@ -19,6 +19,8 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 urls = { Homepage = "https://lummenna.com", Documentation = "https://lummenna.com/docs" }

@@ -73,7 +73,7 @@ pip install -e ".[dev,mcp,langchain]"   # CI-parity extras; "[dev]" alone covers
 pre-commit install                       # optional: local lint/format/secrets hooks
 ```
 
-Python 3.10–3.12 (CI's canonical cell is 3.12). Run the same gates CI runs:
+Python 3.10–3.14 (CI's canonical cell is 3.12). Run the same gates CI runs:
 
 ```bash
 ruff check lummenna/ tests/ scripts/
