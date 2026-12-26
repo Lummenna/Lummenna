@@ -173,7 +173,7 @@ class SqliteNonceStore:
                 ``advanced_p2p``.
             ReplayStoreError: If the database cannot be opened.
         """
-        config.assert_licensed("advanced_p2p")
+        # advanced_p2p durable nonce store is now Community (was Pro-gated)
         # Deferred: lummenna.data.schema imports lummenna.security.crypto, so a
         # module-level import here would close an import cycle through the store
         # interface this module implements.

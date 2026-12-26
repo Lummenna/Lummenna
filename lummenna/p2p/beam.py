@@ -136,9 +136,6 @@ class BeamNode:
                 "Install it with: pip install 'zeroconf>=0.132'"
             )
         self.config = config
-        # P2P Beam is Pro-gated: constructing a node without an entitlement fails
-        # fast instead of silently downgrading replay protection.
-        self.config.assert_licensed("p2p_beam")
         self.service_type = "_lummenna-beam._tcp.local."
         self.peers: dict[str, tuple[str, int]] = {}
         self.device_name = getattr(config, "device_name", socket.gethostname())
@@ -260,7 +257,9 @@ class BeamNode:
         The signer is rekeyed in place, so the replay-nonce store stays attached
         and rotation cannot be used to clear it and reopen a replay window.
         """
-        self.config.assert_licensed("advanced_p2p")
+        # advanced_p2p rotation is now Community (was Pro-gated)
+
+        # Key rotation enabled for all users
         if not new_key:
             raise ValueError("rotate_key requires a non-empty new_key")
         self._p2p_key = new_key

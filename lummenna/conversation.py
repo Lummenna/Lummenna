@@ -377,8 +377,7 @@ class ConversationMemory:
         """
         tid = tenant_id if tenant_id is not None else self.tenant_id
         if _tenant_id_supported(self.conn):
-            if tid != "default":
-                self.config.assert_licensed("multi_tenant")
+            # Multi-tenant is available in Community (was Pro-gated)
             owner = self.conn.execute(
                 "SELECT 1 FROM chunk WHERE chunk_id = ? AND tenant_id = ?",
                 (chunk_id, tid),

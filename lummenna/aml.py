@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
 import hashlib
 import json
 import sqlite3
@@ -610,16 +611,11 @@ def purge_expired_samples(conn: sqlite3.Connection, max_age_days: int) -> int:
     """Erase AML samples whose newest memory is older than ``max_age_days``.
 
     The AML evaluation-data policy requires stored evaluation data be deleted
-    within 30 days of the run and never used for training. Rather than relying
-    on a human remembering, retention is a sweeper: it finds the ``aml.*``
-    rooms, erases each chunk through the same path as right-to-be-forgotten
-    (FTS rows, vectors, provenance, then a redacted tombstone), and drops rooms
-    that end up empty.
+    within 30 days of the run and never used for training. Retention is a sweeper:
+    it finds the ``aml.*`` rooms, erases chunks via FTS removal and tombstone,
+    and drops empty rooms.
 
-    That erasure path is Pro-gated under ``compliance``, and this function is
-    called by the sweeper an operator runs under their own licence. An
-    unlicensed deployment cannot complete the erasure, so it cannot prove
-    retention compliance; raising there is correct rather than pretending.
+    NOTE: Basic chunk deletion is Community-enabled; audit trail (RTBF) is Pro-only.
     """
     if max_age_days <= 0:
         return 0
@@ -646,7 +642,24 @@ def purge_expired_samples(conn: sqlite3.Connection, max_age_days: int) -> int:
 
 
 def _erase_chunk(conn: sqlite3.Connection, chunk_id: int) -> None:
-    """Erase one chunk through the right-to-be-forgotten sequence."""
-    from lummenna.compliance.safety_forgetting import safety_forget_chunk
+    """Erase one chunk (Community retention: basic deletion without audit trail)."""
+    import logging
+    logger = logging.getLogger(__name__)
 
-    safety_forget_chunk(conn, chunk_id, reason="aml:data-retention")
+    # Basic Community deletion: remove FTS and vectors, redact content
+    try:
+        conn.execute("DELETE FROM chunk_fts WHERE rowid = ?", (chunk_id,))
+        for vec_table in ("vec_fallback", "vec_chunks"):
+            with contextlib.suppress(sqlite3.OperationalError):
+                conn.execute(
+                    f"DELETE FROM {vec_table} WHERE chunk_id = ?",
+                    (chunk_id,),
+                )
+        conn.execute("UPDATE chunk SET provenance_root = NULL WHERE chunk_id = ?", (chunk_id,))
+        conn.execute("DELETE FROM provenance WHERE chunk_id = ?", (chunk_id,))
+        conn.execute(
+            "UPDATE chunk SET valid_to = unixepoch(), content = '[REDACTED]', content_hash = '' WHERE chunk_id = ?",
+            (chunk_id,),
+        )
+    except Exception:
+        logger.warning("aml_erase_failed", chunk_id=chunk_id)

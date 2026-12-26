@@ -27,8 +27,7 @@ class SleepScheduler:
     """Background scheduler that runs consolidation during idle periods."""
 
     def __init__(self, config: LummennaConfig):
-        # Background scheduler gate — Pro feature
-        config.assert_licensed("background_scheduler")
+        # Background scheduler is now Community (was Pro-gated)
         try:
             from apscheduler.schedulers.background import BackgroundScheduler
             from apscheduler.triggers.cron import CronTrigger

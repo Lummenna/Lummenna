@@ -569,8 +569,7 @@ class AgentSessionStore:
         and is gated at the same boundary.
         """
         tenant = _validate_tenant_id(tenant_id)
-        if tenant != "default" and self.config is not None:
-            self.config.assert_licensed("multi_tenant")
+        # Multi-tenant is available in Community (was Pro-gated)
         return tenant
 
     def _row_to_session(self, row: tuple[Any, ...]) -> AgentSession:

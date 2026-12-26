@@ -62,8 +62,7 @@ class SearchPipeline:
             return results
         # Multi-tenant isolation is a Pro capability; the default scope remains
         # available to Community but is never an administrator wildcard.
-        if tenant_id != "default":
-            self.config.assert_licensed("multi_tenant")
+        # Multi-tenant is available in Community (was Pro-gated)
         chunk_ids = [r.chunk_id for r in results]
         # placeholders is a generated "?,?,..." string; all values are bound
         # parameters, so the f-string cannot inject SQL (bandit B608).
@@ -115,8 +114,7 @@ class SearchPipeline:
         max_repair_attempts: int = 1,
         tenant_id: str = "default",
     ) -> list[RetrievedChunk]:
-        if tenant_id != "default" and _tenant_id_supported(self.conn):
-            self.config.assert_licensed("multi_tenant")
+        # Multi-tenant is available in Community (was Pro-gated)
         start = time.perf_counter()
 
         # Stage 1: Intent classification

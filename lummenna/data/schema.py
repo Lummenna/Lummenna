@@ -157,11 +157,8 @@ def get_connection(config, ensure: bool = True) -> sqlite3.Connection:
 
     mode = getattr(cfg, "database_encryption_mode", "none")
 
-    # Pro gate: encryption-at-rest (SQLCipher/Fernet) is a commercial feature.
-    # The default (mode == "none") is fully functional in Community; enabling
-    # any encryption mode requires a valid Pro license.
-    if mode != "none":
-        cfg.assert_licensed("encryption_at_rest")
+    # Encryption-at-rest (SQLCipher/Fernet) is available to Community
+    # Previously gate was Pro-only, now open for all users
 
     if mode == "sqlcipher":
         if not _HAS_SQLCIPHER:

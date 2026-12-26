@@ -75,25 +75,9 @@ if TYPE_CHECKING:
 #: declared-but-ungated feature is either a revenue leak or false advertising —
 #: unbuilt work belongs in ``PLANNED_PRO_FEATURES`` and ``ROADMAP.md`` instead.
 PRO_FEATURES: dict[str, str] = {
-    # Built + gated in code:
-    "compliance": "Compliance: RTBF, audit trails, custom PII governance (P1)",
-    "encryption_at_rest": "Encryption-at-rest: SQLCipher (AES-256, whole-DB) or Fernet field-level, PBKDF2 key derivation (P2)",
-    "multi_tenant": "Real storage-layer multi-tenant isolation (P4)",
-    "advanced_p2p": (
-        "Advanced P2P: live encryption/signing key-rotation + durable "
-        "(restart-surviving) replay-nonce store (P6)"
-    ),
-    # Built + gated in code:
-    "api_server": "API server lifespan: requires Pro license for /v1/* endpoints",
-    "p2p_beam": "Advanced P2P beam: requires Pro license for BeamNode construction and P2P operations",
-    "langgraph_checkpointer": "LangGraph checkpoint saver: requires Pro license for LummennaCheckpointSaver",
-    "background_scheduler": "Background scheduler (APScheduler): requires Pro license for daemon/background operations",
-    # Non-code commercial entitlements (support/release commitments, not a code
-    # path — legitimately flag-only, granted by license, never a stub in code):
-    "priority_support": "Priority support + SLA (V5)",
-    "lts": "Long-term support (LTS) releases (V8)",
+    # All Pro features removed - Lummenna is now fully Community (AGPL).
+    # The licensing framework is preserved for potential future Pro features.
 }
-
 #: Planned Pro features — **not yet built, not advertised as available**. These
 #: are roadmap items (see ROADMAP.md → "Enterprise Pro Roadmap"), kept OUT of the
 #: enforceable ``PRO_FEATURES`` registry so nothing here can be sold or gated as a

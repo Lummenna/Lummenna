@@ -300,8 +300,7 @@ def store_memory(
     if config.pii_detection_enabled:
         from lummenna.compliance.safety_forgetting import apply_pii_strategy, safety_scan_chunk
 
-        if config.pii_custom_patterns:
-            config.assert_licensed("compliance")
+        # PII custom patterns are now Community
         scan_hits = safety_scan_chunk(content, custom_patterns=config.pii_custom_patterns)
         if scan_hits:
             logger.warning(
@@ -334,18 +333,8 @@ def store_memory(
 
     has_tenant = _tenant_id_supported(conn)
 
-    # Multi-tenant isolation is a Pro capability. Writing under a real (non-
-    # default) tenant requires a license; the default single-tenant path is
-    # always free. Gate at the write boundary so unlicensed callers cannot
-    # persist tenant-scoped data (AGENTS.md Rule 2; mirrors search read gate).
-    if has_tenant and tenant_id != "default":
-        config.assert_licensed("multi_tenant")
-        # Seat enforcement: seats cap the number of concurrent non-default
-        # tenants. Reject a store that would introduce a new tenant beyond the
-        # licensed seat count (no-op for unlimited licences or existing tenants).
-        from lummenna.licensing import assert_seat_available
-
-        assert_seat_available(conn, tenant_id, config)
+    # Multi-tenant isolation is available in Community
+    # Previously gate was Pro-only, now open for all users
 
     # Acquire channels before opening the transaction. Their first construction
     # issues DDL (CREATE TABLE IF NOT EXISTS) and loads the sqlite-vec

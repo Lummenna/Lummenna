@@ -50,7 +50,6 @@ from lummenna import __version__
 from lummenna._init import initialize_palace
 from lummenna.audit import log_audit_event
 from lummenna.brand.errors import (
-    LicenseError,
     SessionNotFoundError,
     SessionStateError,
     SessionValidationError,
@@ -819,11 +818,7 @@ def _resolve_tenant(request: Request, requested_tenant: str = "default") -> str:
     tenant_id = explicit_tenant or requested_tenant
     if not tenant_id or len(tenant_id) > 128:
         raise HTTPException(status_code=422, detail="Tenant ID must contain 1 to 128 characters")
-    if tenant_id != "default":
-        try:
-            _get_config().assert_licensed("multi_tenant")
-        except LicenseError as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
+    # Multi-tenant is available in Community (was Pro-gated)
     return tenant_id
 
 
@@ -902,9 +897,7 @@ async def lifespan(app: FastAPI):
     # here must stop startup rather than fall through to an empty store.
     _restore_store_if_configured()
 
-    # API server lifespan gate — Pro feature
-    _get_config().assert_licensed("api_server")
-
+    # API server is now Community (was Pro-gated)
     palace = initialize_palace(_config)
 
     # Connection pool: the first pooled connection runs the full schema setup
