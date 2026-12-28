@@ -1,0 +1,96 @@
+name: Publish Community to PyPI
+
+run-name: Publish Community ${{ inputs.release_ref }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_ref:
+        description: "Annotated release tag to publish"
+        required: true
+        default: "v1.0.1rc2"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-community-${{ inputs.release_ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Verify and publish Community package
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: pypi
+      url: https://pypi.org/project/lummenna/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_ref }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Verify annotated tag and package version
+        env:
+          RELEASE_REF: ${{ inputs.release_ref }}
+        run: |
+          test "$(git cat-file -t "$RELEASE_REF")" = "tag"
+          python - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+          expected = f"v{version}"
+          actual = os.environ["RELEASE_REF"]
+          if actual != expected:
+              raise SystemExit(f"release ref {actual!r} must equal {expected!r}")
+          PY
+
+      - name: Install release dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,release]" twine
+
+      - name: Run guardrails
+        run: git ls-files '*.py' | python -m lummenna.dev --stdin
+
+      - name: Run tests
+        run: pytest -q
+
+      - name: Build and audit Community distribution
+        run: python scripts/build_community_dist.py
+
+      - name: Verify checksums and metadata
+        run: |
+          (cd website/downloads && sha256sum --check SHA256SUMS)
+          mkdir dist
+          cp website/downloads/lummenna-*.whl dist/
+          cp website/downloads/lummenna-*.tar.gz dist/
+          python -m twine check dist/*
+
+      - name: Upload verified distributions
+        uses: actions/upload-artifact@v7
+        with:
+          name: community-${{ inputs.release_ref }}
+          path: dist/*
+          retention-days: 7
+
+      - name: Publish to PyPI with OIDC
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
