@@ -1,0 +1,7 @@
+{
+  "//": "Declares the repository's JavaScript (Cloudflare Pages Functions) as ES modules. Pages Functions are ESM by specification — 'export function onRequestPost' is the contract the platform invokes — and Node's test runner resolves the same extension as CommonJS without this declaration, which makes the module unparseable locally. Nothing else in this repository is JavaScript; this file exists so tests/waitlist.test.mjs can import functions/api/waitlist.js and so CI can run it.",
+  "name": "lummenna-site-functions",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module"
+}

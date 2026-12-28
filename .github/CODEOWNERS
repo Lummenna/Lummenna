@@ -1,0 +1,17 @@
+# Global default fallback
+* @QuantumindSSI
+
+# CI/CD and security workflows
+/.github/ @QuantumindSSI
+
+# Core source code
+/lummenna/ @QuantumindSSI
+
+# Tests
+/tests/ @QuantumindSSI
+
+# Documentation
+*.md @QuantumindSSI
+
+# Package and build configuration
+/pyproject.toml @QuantumindSSI

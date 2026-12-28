@@ -1,0 +1,31 @@
+{
+  "name": "lummenna-copilot",
+  "displayName": "Lummenna Memory for Copilot",
+  "description": "Connects GitHub Copilot Chat to the Lummenna memory palace.",
+  "version": "0.1.0",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["Machine Learning", "Other"],
+  "activationEvents": ["onChatParticipant:copilot.lummenna"],
+  "main": "./out/extension.js",
+  "contributes": {
+    "chatParticipants": [
+      {
+        "id": "copilot.lummenna",
+        "name": "lummenna",
+        "description": "Search and retrieve memories from the Lummenna palace",
+        "isSticky": true
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.4.0"
+  }
+}

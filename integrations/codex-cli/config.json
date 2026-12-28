@@ -1,0 +1,13 @@
+{
+  "mcp_servers": {
+    "lummenna": {
+      "command": "python",
+      "args": ["-m", "lummenna.integrations.mcp_server"],
+      "env": {
+        "LUMMENNA_DEVICE": "generic",
+        "LUMMENNA_STORE_PATH": "${HOME}/.lummenna/store",
+        "LUMMENNA_MODEL_PATH": "${HOME}/.lummenna/models"
+      }
+    }
+  }
+}
