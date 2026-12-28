@@ -300,8 +300,7 @@ def _validate_text_field(name: str, value: str | None, max_chars: int) -> str | 
 # ---------------------------------------------------------------------------
 
 #: DDL is defined here rather than in the migration so that the migration and
-#: the runtime self-check cannot drift apart (precedent: migration 0006
-#: importing ``create_nonce_table`` from ``lummenna.p2p.replay``). Both
+#: the runtime self-check cannot drift apart. Both
 #: statements are idempotent by construction, so a re-run of migration 0007
 #: on an already-migrated store is a no-op.
 

@@ -25,11 +25,6 @@ from lummenna.sovereign.wear import WearAwareBatcher
 logger = get_console_logger(__name__)
 
 
-def _tenant_id_supported(conn: sqlite3.Connection) -> bool:
-    """Return True if the schema has the tenant_id column on chunk."""
-    return any(row[1] == "tenant_id" for row in conn.execute("PRAGMA table_info(chunk)").fetchall())
-
-
 # Constructing a retrieval channel is not free: the vector channel loads the
 # sqlite-vec extension, issues two CREATE TABLE IF NOT EXISTS statements and
 # probes the KNN grammar, and the lexical channel runs PRAGMA optimize. Building
@@ -124,7 +119,6 @@ def store_document(
     embedder: Any = None,
     vm_weights: dict | None = None,
     config=None,
-    tenant_id: str = "default",
     max_tokens: int = 448,
 ) -> list[int]:
     """Chunk *content* semantically and store one chunk row per segment.
@@ -151,7 +145,6 @@ def store_document(
             mock-embedded).
         vm_weights: Optional V(m) weight override.
         config: Runtime config (defaults to LummennaConfig()).
-        tenant_id: Tenant scope for every segment.
         max_tokens: Chunking window in tokens (embedder window is 512; the
             default 448 leaves headroom for special tokens).
 
@@ -196,7 +189,6 @@ def store_document(
                 embedding=embedding,
                 vm_weights=vm_weights,
                 config=config,
-                tenant_id=tenant_id,
             )
         )
     logger.info(
@@ -261,7 +253,6 @@ def store_memory(
     vm_weights: dict | None = None,
     config=None,
     batcher: WearAwareBatcher | None = None,
-    tenant_id: str = "default",
 ) -> int:
     """
     Atomic store: schema + vector + lexical + provenance in one transaction.
@@ -320,21 +311,7 @@ def store_memory(
                 raise RuntimeError(f"Store blocked by PII policy: {scan_hits}")
             content = redacted
 
-    # Optional field-level encryption
-    from lummenna.data.schema import get_encryption
-
-    _enc = get_encryption(config)
-    _encrypted = 0
     _plain_content = content
-    if _enc.enabled:
-        content = _enc.encrypt(content).decode("ascii")
-        _encrypted = 1
-        logger.info("content_encrypted", room=room_name, chunk_len=len(_plain_content))
-
-    has_tenant = _tenant_id_supported(conn)
-
-    # Multi-tenant isolation is available in Community
-    # Previously gate was Pro-only, now open for all users
 
     # Acquire channels before opening the transaction. Their first construction
     # issues DDL (CREATE TABLE IF NOT EXISTS) and loads the sqlite-vec
@@ -367,106 +344,46 @@ def store_memory(
 
     with conn:
         # 1. Resolve room
-        if has_tenant:
-            row = conn.execute(
-                "SELECT room_id FROM room WHERE name = ? AND tenant_id = ?", (room_name, tenant_id)
-            ).fetchone()
-            if not row:
-                cur = conn.execute(
-                    "INSERT INTO room(name, room_type, tenant_id) VALUES (?, 'domain', ?)",
-                    (room_name, tenant_id),
-                )
-                room_id = cur.lastrowid
-            else:
-                room_id = row[0]
+        row = conn.execute("SELECT room_id FROM room WHERE name = ?", (room_name,)).fetchone()
+        if not row:
+            cur = conn.execute(
+                "INSERT INTO room(name, room_type) VALUES (?, 'domain')", (room_name,)
+            )
+            room_id = cur.lastrowid
         else:
-            row = conn.execute("SELECT room_id FROM room WHERE name = ?", (room_name,)).fetchone()
-            if not row:
-                cur = conn.execute(
-                    "INSERT INTO room(name, room_type) VALUES (?, 'domain')", (room_name,)
-                )
-                room_id = cur.lastrowid
-            else:
-                room_id = row[0]
+            room_id = row[0]
 
         # 2. Deduplication (hash plaintext so encryption doesn't break dedup)
         content_hash = hashlib.sha256(_plain_content.encode()).hexdigest()
-        if has_tenant:
-            existing = conn.execute(
-                "SELECT chunk_id FROM chunk WHERE content_hash = ? AND valid_to IS NULL AND tenant_id = ?",
-                (content_hash, tenant_id),
-            ).fetchone()
-        else:
-            existing = conn.execute(
-                "SELECT chunk_id FROM chunk WHERE content_hash = ? AND valid_to IS NULL",
-                (content_hash,),
-            ).fetchone()
+        existing = conn.execute(
+            "SELECT chunk_id FROM chunk WHERE content_hash = ? AND valid_to IS NULL",
+            (content_hash,),
+        ).fetchone()
         if existing:
             logger.info("store_dedup", room=room_name, hash=content_hash[:16])
             return int(existing[0])
 
-        # 2b. Per-tenant write quota (config.tenant_max_active_chunks; 0 = off).
-        # Checked after dedup (a dedup writes nothing) and before any insert,
-        # inside the caller's transaction so a concurrent writer cannot race
-        # past the cap un-noticed: two writers both see count == limit-1, both
-        # insert, SQLite's single-writer WAL means one commits first; the
-        # second's count query runs after the first's commit (busy_timeout
-        # serialises the write lock), so it sees the updated count and fails.
-        limit = int(getattr(config, "tenant_max_active_chunks", 0))
-        if limit > 0:
-            if has_tenant:
-                row = conn.execute(
-                    "SELECT COUNT(*) FROM chunk WHERE valid_to IS NULL AND tenant_id = ?",
-                    (tenant_id,),
-                ).fetchone()
-            else:
-                row = conn.execute("SELECT COUNT(*) FROM chunk WHERE valid_to IS NULL").fetchone()
-            current = int(row[0]) if row else 0
-            if current >= limit:
-                from lummenna.brand.errors import TenantQuotaError
-
-                raise TenantQuotaError(tenant_id=tenant_id, limit=limit, current=current)
-
         # 3. Locus resolution
-        locus_id = _resolve_locus(conn, room_id, locus_name, embedding, tenant_id, has_tenant)
+        locus_id = _resolve_locus(conn, room_id, locus_name, embedding)
 
         # 4. Compute V(m)
         vm_score, vm_factors = compute_vm(content, resolved_weights, source_type)
 
         # 5. Insert chunk
-        if has_tenant:
-            cur = conn.execute(
-                """INSERT INTO chunk
-                   (locus_id, room_id, content, content_hash, vm_score, vm_factors, resolution, encrypted, tenant_id)
-                   VALUES (?,?,?,?,?,?,?,?,?)""",
-                (
-                    locus_id,
-                    room_id,
-                    content,
-                    content_hash,
-                    vm_score,
-                    json.dumps(vm_factors),
-                    "FP32",
-                    _encrypted,
-                    tenant_id,
-                ),
-            )
-        else:
-            cur = conn.execute(
-                """INSERT INTO chunk
-                   (locus_id, room_id, content, content_hash, vm_score, vm_factors, resolution, encrypted)
-                   VALUES (?,?,?,?,?,?,?,?)""",
-                (
-                    locus_id,
-                    room_id,
-                    content,
-                    content_hash,
-                    vm_score,
-                    json.dumps(vm_factors),
-                    "FP32",
-                    _encrypted,
-                ),
-            )
+        cur = conn.execute(
+            """INSERT INTO chunk
+               (locus_id, room_id, content, content_hash, vm_score, vm_factors, resolution)
+               VALUES (?,?,?,?,?,?,?)""",
+            (
+                locus_id,
+                room_id,
+                content,
+                content_hash,
+                vm_score,
+                json.dumps(vm_factors),
+                "FP32",
+            ),
+        )
         chunk_id = int(cur.lastrowid or 0)
 
         # 6. Provenance
@@ -490,7 +407,7 @@ def store_memory(
 
 
 def _resolve_locus(
-    conn, room_id, locus_name, embedding, tenant_id: str = "default", has_tenant: bool = False
+    conn, room_id, locus_name, embedding,
 ):
     if locus_name:
         row = conn.execute(
@@ -499,15 +416,10 @@ def _resolve_locus(
         if row:
             return row[0]
         try:
-            if has_tenant:
-                cur = conn.execute(
-                    "INSERT INTO locus(room_id, name, tenant_id) VALUES (?,?,?)",
-                    (room_id, locus_name, tenant_id),
-                )
-            else:
-                cur = conn.execute(
-                    "INSERT INTO locus(room_id, name) VALUES (?,?)", (room_id, locus_name)
-                )
+            cur = conn.execute(
+                "INSERT INTO locus(room_id, name) VALUES (?,?)",
+                (room_id, locus_name),
+            )
             return cur.lastrowid
         except sqlite3.IntegrityError:
             row = conn.execute(
@@ -521,15 +433,10 @@ def _resolve_locus(
     for _ in range(max_attempts):
         auto_name = f"auto_{uuid.uuid4().hex}"
         try:
-            if has_tenant:
-                cur = conn.execute(
-                    "INSERT INTO locus(room_id, name, tenant_id) VALUES (?,?,?)",
-                    (room_id, auto_name, tenant_id),
-                )
-            else:
-                cur = conn.execute(
-                    "INSERT INTO locus(room_id, name) VALUES (?,?)", (room_id, auto_name)
-                )
+            cur = conn.execute(
+                "INSERT INTO locus(room_id, name) VALUES (?,?)",
+                (room_id, auto_name),
+            )
             return cur.lastrowid
         except sqlite3.IntegrityError:
             continue

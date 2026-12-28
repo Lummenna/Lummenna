@@ -11,7 +11,6 @@ from lummenna.controller import TwinForceController
 from lummenna.force.mnemonic.retrieval_dense import VectorChannel
 from lummenna.force.mnemonic.retrieval_graph import GraphChannel, GraphHit
 from lummenna.force.mnemonic.retrieval_lexical import LexicalChannel
-from lummenna.force.mnemonic.store import _tenant_id_supported
 from lummenna.fusion import RetrievedChunk, fuse_and_rerank
 from lummenna.intent import IntentRouter
 from lummenna.logging import get_console_logger
@@ -43,36 +42,6 @@ class SearchPipeline:
 
             self.embedder = get_embedder(config, allow_mock=False)
         self.graph = graph
-
-    def _filter_by_tenant(
-        self, results: list[RetrievedChunk], tenant_id: str
-    ) -> list[RetrievedChunk]:
-        """Drop chunks not owned by ``tenant_id``.
-
-        Enforces multi-tenant isolation as a post-retrieval scope: fusion ranks
-        across the whole palace, then this restricts the visible set to the
-        caller's tenant. No-op only when the schema predates tenant support.
-
-        Extracted from ``execute`` so the primary path and the repair-loop path
-        share one implementation — previously the same query/placeholder/filter
-        block was duplicated verbatim, so tenant-scoping logic could silently
-        drift between the two.
-        """
-        if not results or not _tenant_id_supported(self.conn):
-            return results
-        # Multi-tenant isolation is a Pro capability; the default scope remains
-        # available to Community but is never an administrator wildcard.
-        # Multi-tenant is available in Community (was Pro-gated)
-        chunk_ids = [r.chunk_id for r in results]
-        # placeholders is a generated "?,?,..." string; all values are bound
-        # parameters, so the f-string cannot inject SQL (bandit B608).
-        placeholders = "?," * (len(chunk_ids) - 1) + "?"
-        valid_rows = self.conn.execute(
-            f"SELECT chunk_id FROM chunk WHERE chunk_id IN ({placeholders}) AND tenant_id = ?",  # nosec B608
-            chunk_ids + [tenant_id],
-        ).fetchall()
-        valid_ids = {r[0] for r in valid_rows}
-        return [r for r in results if r.chunk_id in valid_ids]
 
     def _record_access(self, results: list[RetrievedChunk]) -> None:
         """Boost V(m) and update last_access_at for retrieved chunks.
@@ -112,9 +81,7 @@ class SearchPipeline:
         goal_tree_keywords: list[str] | None = None,
         k: int = 20,
         max_repair_attempts: int = 1,
-        tenant_id: str = "default",
     ) -> list[RetrievedChunk]:
-        # Multi-tenant is available in Community (was Pro-gated)
         start = time.perf_counter()
 
         # Stage 1: Intent classification
@@ -165,14 +132,7 @@ class SearchPipeline:
             graph_hits=graph_hits or None,
             enable_frqad=self.config.enable_frqad,
             config=self.config,
-            tenant_id=tenant_id,
         )
-
-        # Primary isolation is the query-level tenant predicate inside
-        # fuse_and_rerank (candidates filtered before decrypt/score). This
-        # post-filter is retained as defense-in-depth: it re-verifies tenant
-        # ownership of the final set and licence-gates any non-default tenant.
-        results = self._filter_by_tenant(results, tenant_id)
 
         # Stage 4: Re-access reinforcement — retrieved chunks get a V(m) boost
         self._record_access(results)
@@ -198,9 +158,9 @@ class SearchPipeline:
                 from lummenna.repair import SearchRepair
 
                 repair = SearchRepair(self.tfc, self)
-                repaired = repair.attempt_repair(query, reason, tenant_id=tenant_id)
+                repaired = repair.attempt_repair(query, reason)
                 if repaired:
-                    results = self._filter_by_tenant(repaired, tenant_id)
+                    results = repaired
 
         elapsed_ms = (time.perf_counter() - start) * 1000
         logger.info(

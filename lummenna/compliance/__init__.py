@@ -1,8 +1,7 @@
-"""Compliance sub-package — safety scanning and PII redaction only.
+"""Compliance sub-package — safety scanning and PII redaction.
 
-NOTE: RTBF and audit trail features (safety_forget_chunk, get_recent_audit_events)
-have been removed from Community edition. These are Pro-only features.
 Only basic PII detection (safety_scan_chunk) is available in Community.
+RTBF and audit trail features are not part of the Community edition.
 """
 
 from lummenna.compliance.safety_forgetting import (

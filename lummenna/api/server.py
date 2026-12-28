@@ -53,7 +53,6 @@ from lummenna.brand.errors import (
     SessionNotFoundError,
     SessionStateError,
     SessionValidationError,
-    TenantQuotaError,
 )
 from lummenna.config import LummennaConfig
 from lummenna.controller import TwinForceController
@@ -86,7 +85,7 @@ app = FastAPI(
     version=__version__,
     description=(
         "Local-first memory API. When LUMMENNA_API_KEY is configured, send it "
-        "in X-API-Key for every /v1 operation. X-Tenant-ID selects the tenant scope."
+        "in X-API-Key for every /v1 operation."
     ),
     docs_url=None,
     redoc_url=None,
@@ -111,13 +110,6 @@ def _custom_openapi() -> dict:
         "name": "X-API-Key",
         "description": "Required for /v1 operations when LUMMENNA_API_KEY is configured.",
     }
-    tenant_parameter = {
-        "name": "X-Tenant-ID",
-        "in": "header",
-        "required": False,
-        "schema": {"type": "string", "default": "default", "maxLength": 128},
-        "description": "Tenant scope. Non-default tenants require the multi_tenant entitlement.",
-    }
     for path, path_item in schema.get("paths", {}).items():
         if not path.startswith("/v1/") or not isinstance(path_item, dict):
             continue
@@ -129,9 +121,6 @@ def _custom_openapi() -> dict:
             if path.startswith("/aml/"):
                 continue
             operation["security"] = [{"ApiKeyAuth": []}]
-            parameters = operation.setdefault("parameters", [])
-            if not any(parameter.get("name") == "X-Tenant-ID" for parameter in parameters):
-                parameters.append(dict(tenant_parameter))
     app.openapi_schema = schema
     return schema
 
@@ -153,7 +142,7 @@ app.add_middleware(
     allow_origins=_allowed_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type", "X-API-Key", "X-Tenant-ID", "X-Request-ID"],
+    allow_headers=["Content-Type", "X-API-Key", "X-Request-ID"],
 )
 
 # Module-level state (single instance for pilot)
@@ -244,10 +233,6 @@ async def _auth_middleware(request: Request, call_next):
     # the endpoint is bound behind a network policy to the scraper only.
     request_id = str(uuid.uuid4())[:8]
     request.state.request_id = request_id
-    tenant_id = (
-        request.headers.get("X-Tenant-ID") or request.query_params.get("tenant_id") or "default"
-    )
-    request.state.tenant_id = tenant_id
 
     # Allow CORS preflight without authentication
     if request.method == "OPTIONS":
@@ -397,7 +382,7 @@ app.add_middleware(_SizeLimitMiddleware, max_bytes=_config.request_max_size_byte
 class SearchRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=2000, description="Search query string")
     top_k: int = Field(5, ge=1, le=50)
-    tenant_id: str = Field("default", max_length=128)
+
 
 
 class SearchResponse(BaseModel):
@@ -413,7 +398,7 @@ class StoreRequest(BaseModel):
     source_type: str = Field(
         "user_input", pattern="^(user_input|agent_reasoning|consolidation|import|p2p_share)$"
     )
-    tenant_id: str = Field("default", max_length=128)
+
 
 
 class StoreResponse(BaseModel):
@@ -426,7 +411,7 @@ class FeedbackRequest(BaseModel):
     was_useful: bool
     user_id: str = "default"
     feedback_type: str = Field("explicit", pattern="^(implicit|explicit|repair)$")
-    tenant_id: str = Field("default", max_length=128)
+
 
 
 class FeedbackResponse(BaseModel):
@@ -460,7 +445,6 @@ class DashboardRuntime(BaseModel):
     backup_running: bool
     telemetry_export_enabled: bool
     api_auth_enabled: bool
-    encryption_mode: str
 
 
 class DashboardPalace(BaseModel):
@@ -498,7 +482,6 @@ class DashboardFeedback(BaseModel):
 
 class DashboardDataResponse(BaseModel):
     measured_at: int
-    tenant_id: str
     runtime: DashboardRuntime
     palace: DashboardPalace
     storage: DashboardStorage
@@ -513,7 +496,7 @@ class TurnRequest(BaseModel):
     assistant_msg: str = Field(..., min_length=1, max_length=50000)
     room: str = Field("conversations", max_length=128)
     retrieved_chunk_ids: list[int] = Field(default_factory=list, max_length=100)
-    tenant_id: str = Field("default", max_length=128)
+
     # Optional agent session to record this turn in. The session must exist and
     # be active in the same tenant; the turn endpoint validates it before it
     # stores anything.
@@ -541,14 +524,13 @@ class SessionCreateRequest(BaseModel):
     ttl_days: int | None = Field(None, ge=1, le=3650)
     state: dict = Field(default_factory=dict)
     summary: str | None = Field(None, max_length=20000)
-    tenant_id: str = Field("default", max_length=128)
+
 
 
 class SessionResponse(BaseModel):
     session_id: str
     agent_id: str
     user_id: str
-    tenant_id: str
     title: str | None
     status: str
     turn_count: int
@@ -570,7 +552,7 @@ class SessionListResponse(BaseModel):
 class SessionTurnRequest(BaseModel):
     role: str = Field(..., pattern="^(user|assistant|system|tool)$")
     chunk_id: int | None = Field(None, ge=1)
-    tenant_id: str = Field("default", max_length=128)
+
 
 
 class SessionTurnResponse(BaseModel):
@@ -585,19 +567,19 @@ class SessionCheckpointRequest(BaseModel):
     summary: str | None = Field(None, max_length=20000)
     tfc: dict | None = None
     renew_ttl_days: int | None = Field(None, ge=1, le=3650)
-    tenant_id: str = Field("default", max_length=128)
+
 
 
 class SessionReopenRequest(BaseModel):
     ttl_days: int | None = Field(None, ge=1, le=3650)
-    tenant_id: str = Field("default", max_length=128)
+
 
 
 _DEFAULT_REOPEN_REQUEST = SessionReopenRequest()
 
 
 class SessionSweepRequest(BaseModel):
-    tenant_id: str = Field("default", max_length=128)
+    pass
 
 
 #: Shared empty bodies for the session endpoints whose payload is optional.
@@ -634,7 +616,7 @@ class SessionSummarizeRequest(BaseModel):
     turns: int | None = Field(None, ge=0, le=100)
     digest_chars: int | None = Field(None, ge=500, le=20000)
     renew_ttl_days: int | None = Field(None, ge=1, le=3650)
-    tenant_id: str = Field("default", max_length=128)
+
 
 
 class SessionSummarizeResponse(BaseModel):
@@ -662,32 +644,22 @@ def _get_conversation_memory() -> ConversationMemory | None:
     return _state.get("conversation")
 
 
-def _get_tfc(tenant_id: str = "default") -> TwinForceController:
-    """Return the TFC controller for a tenant.
-
-    TFC state is mutated on every search (Stage 5) and by the repair loop, so
-    one shared instance made retrieval quality order-dependent across requests
-    AND tenants. State is therefore scoped per tenant: tenants are independent
-    palaces, and concurrent requests within one tenant still share that
-    tenant's equilibrium (single-process API).
-    """
-    tfcs: dict[str, TwinForceController] = _state.setdefault("tfcs", {})
-    tfc = tfcs.get(tenant_id)
+def _get_tfc() -> TwinForceController:
+    """Return the shared TFC controller."""
+    tfc: TwinForceController | None = _state.get("tfc")
     if not isinstance(tfc, TwinForceController):
         tfc = TwinForceController(config=_get_config())
-        tfcs[tenant_id] = tfc
+        _state["tfc"] = tfc
     return tfc
 
 
-def _request_pipeline(conn: sqlite3.Connection, tenant_id: str) -> SearchPipeline:
+def _request_pipeline(conn: sqlite3.Connection) -> SearchPipeline:
     """Build a request-scoped pipeline over a pooled connection.
 
     The heavy per-connection work (vector index extension load, KNN grammar
     probe, FTS optimize) is amortised by the per-connection channel cache in
     ``lummenna.force.mnemonic.store``, so after a pooled connection's first
-    use this is a cache hit on every channel. The TFC comes from the
-    per-tenant registry so one tenant's repair-loop mutation cannot bleed
-    into another tenant's search.
+    use this is a cache hit on every channel.
     """
     from lummenna.force.contextual.embed import MockEmbedder
     from lummenna.force.mnemonic.store import _get_lexical_channel, _get_vector_channel
@@ -695,7 +667,7 @@ def _request_pipeline(conn: sqlite3.Connection, tenant_id: str) -> SearchPipelin
     pipeline = SearchPipeline.__new__(SearchPipeline)
     pipeline.conn = conn
     pipeline.config = _get_config()
-    pipeline.tfc = _get_tfc(tenant_id)
+    pipeline.tfc = _get_tfc()
     if _state.get("intent_router") is None:
         from lummenna.intent import IntentRouter
 
@@ -711,12 +683,12 @@ def _request_pipeline(conn: sqlite3.Connection, tenant_id: str) -> SearchPipelin
     return pipeline
 
 
-def _request_conversation(conn: sqlite3.Connection, tenant_id: str) -> ConversationMemory:
+def _request_conversation(conn: sqlite3.Connection) -> ConversationMemory:
     """Build a request-scoped ConversationMemory over a pooled connection.
 
     Construction cost is a handful of index reads (goals, epistemic state,
     user profile) after the pipeline's channel cache has warmed; the embedder
-    is the process-wide instance, and the TFC is per tenant.
+    is the process-wide instance.
     """
     from lummenna.force.contextual.embed import MockEmbedder
 
@@ -726,9 +698,8 @@ def _request_conversation(conn: sqlite3.Connection, tenant_id: str) -> Conversat
     return ConversationMemory(
         config=_get_config(),
         conn=conn,
-        tfc=_get_tfc(tenant_id),
+        tfc=_get_tfc(),
         embedder=embedder,
-        tenant_id=tenant_id,
     )
 
 
@@ -748,7 +719,6 @@ def _session_response(session) -> SessionResponse:
         session_id=session.session_id,
         agent_id=session.agent_id,
         user_id=session.user_id,
-        tenant_id=session.tenant_id,
         title=session.title,
         status=session.status,
         turn_count=session.turn_count,
@@ -808,18 +778,6 @@ def pooled_conn(timeout: float = 30.0):
         with contextlib.suppress(sqlite3.Error):
             conn.rollback()
         pool.release(conn)
-
-
-def _resolve_tenant(request: Request, requested_tenant: str = "default") -> str:
-    """Resolve one tenant scope and enforce its entitlement at the API boundary."""
-    explicit_tenant = request.headers.get("X-Tenant-ID") or request.query_params.get("tenant_id")
-    if explicit_tenant and requested_tenant != "default" and explicit_tenant != requested_tenant:
-        raise HTTPException(status_code=400, detail="Tenant header and request body disagree")
-    tenant_id = explicit_tenant or requested_tenant
-    if not tenant_id or len(tenant_id) > 128:
-        raise HTTPException(status_code=422, detail="Tenant ID must contain 1 to 128 characters")
-    # Multi-tenant is available in Community (was Pro-gated)
-    return tenant_id
 
 
 def _scheduler_running() -> bool:
@@ -1054,13 +1012,11 @@ def metrics_prometheus() -> Response:
 @limiter.limit(_config.api_rate_limit)
 def search(request: Request, req: SearchRequest) -> SearchResponse:
     """Sync handler: FastAPI runs it on the threadpool so ONNX inference and
-    SQLite work never block the event loop. Uses a pooled connection and a
-    per-tenant TFC, so concurrent searches never share mutable state."""
+    SQLite work never block the event loop. Uses a pooled connection."""
     t0 = time.perf_counter()
-    tenant_id = _resolve_tenant(request, req.tenant_id)
     with pooled_conn() as conn:
-        pipeline = _request_pipeline(conn, tenant_id)
-        results = pipeline.execute(req.query, k=req.top_k, tenant_id=tenant_id)
+        pipeline = _request_pipeline(conn)
+        results = pipeline.execute(req.query, k=req.top_k)
 
         serialised = [
             {
@@ -1093,7 +1049,6 @@ def search(request: Request, req: SearchRequest) -> SearchResponse:
                 {
                     "query_prefix": req.query[:100],
                     "results": len(serialised),
-                    "tenant_id": tenant_id,
                 }
             ),
             client_ip=get_remote_address(request),
@@ -1108,29 +1063,21 @@ def store(request: Request, req: StoreRequest) -> StoreResponse:
     from lummenna.force.mnemonic.store import store_memory
 
     config = _get_config()
-    tenant_id = _resolve_tenant(request, req.tenant_id)
     embedder = _state.get("embedder")
     # Inference before touching the pool: keeps the expensive CPU work off the
     # writer connection so its slot is held for the transaction only.
     embedding = embedder.encode_single(req.content) if embedder is not None else None
 
     with pooled_conn() as conn:
-        try:
-            chunk_id = store_memory(
-                conn,
-                content=req.content,
-                room_name=req.room,
-                locus_name=req.locus,
-                source_type=req.source_type,
-                embedding=embedding,
-                config=config,
-                tenant_id=tenant_id,
-            )
-        except TenantQuotaError as exc:
-            # 429, not 403: the tenant may retry once the operator raises the
-            # quota or memories are forgotten. Rate-limit semantics, permanent
-            # fix is administrative.
-            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        chunk_id = store_memory(
+            conn,
+            content=req.content,
+            room_name=req.room,
+            locus_name=req.locus,
+            source_type=req.source_type,
+            embedding=embedding,
+            config=config,
+        )
         request_id = getattr(request.state, "request_id", "unknown")
         log_audit_event(
             conn=conn,
@@ -1139,7 +1086,7 @@ def store(request: Request, req: StoreRequest) -> StoreResponse:
             resource_type="chunk",
             resource_id=chunk_id,
             action="store",
-            metadata_json=json.dumps({"room": req.room, "tenant_id": tenant_id}),
+            metadata_json=json.dumps({"room": req.room}),
             client_ip=get_remote_address(request),
             request_id=request_id,
         )
@@ -1149,15 +1096,13 @@ def store(request: Request, req: StoreRequest) -> StoreResponse:
 @v1_router.get("/status")
 def status(request: Request) -> StatusResponse:
     with pooled_conn() as conn:
-        tenant_id = _resolve_tenant(request)
         room_count = conn.execute(
-            "SELECT COUNT(*) FROM room WHERE tenant_id = ?", (tenant_id,)
+            "SELECT COUNT(*) FROM room"
         ).fetchone()[0]
         chunk_count = conn.execute(
-            "SELECT COUNT(*) FROM chunk WHERE valid_to IS NULL AND tenant_id = ?",
-            (tenant_id,),
+            "SELECT COUNT(*) FROM chunk WHERE valid_to IS NULL"
         ).fetchone()[0]
-        tfc = _get_tfc(tenant_id)
+        tfc = _get_tfc()
         return StatusResponse(
             rooms=room_count,
             active_chunks=chunk_count,
@@ -1169,21 +1114,13 @@ def status(request: Request) -> StatusResponse:
 @v1_router.post("/feedback")
 @limiter.limit(_config.api_rate_limit)
 def feedback(request: Request, req: FeedbackRequest) -> FeedbackResponse:
-    tenant_id = _resolve_tenant(request, req.tenant_id)
     with pooled_conn() as conn:
-        owner = conn.execute(
-            "SELECT 1 FROM chunk WHERE chunk_id = ? AND tenant_id = ?",
-            (req.chunk_id, tenant_id),
-        ).fetchone()
-        if owner is None:
-            raise HTTPException(status_code=404, detail="Chunk not found in tenant")
-        conversation = _request_conversation(conn, tenant_id)
+        conversation = _request_conversation(conn)
         conversation.log_explicit_feedback(
             chunk_id=req.chunk_id,
             was_useful=req.was_useful,
             user_id=req.user_id,
             feedback_type=req.feedback_type,
-            tenant_id=tenant_id,
         )
         request_id = getattr(request.state, "request_id", "unknown")
         log_audit_event(
@@ -1193,7 +1130,7 @@ def feedback(request: Request, req: FeedbackRequest) -> FeedbackResponse:
             resource_type="feedback",
             resource_id=req.chunk_id,
             action="feedback",
-            metadata_json=json.dumps({"was_useful": req.was_useful, "tenant_id": tenant_id}),
+            metadata_json=json.dumps({"was_useful": req.was_useful}),
             client_ip=get_remote_address(request),
             request_id=request_id,
         )
@@ -1204,10 +1141,9 @@ def feedback(request: Request, req: FeedbackRequest) -> FeedbackResponse:
 @limiter.limit(_config.api_rate_limit)
 def assemble(request: Request, req: SearchRequest) -> dict:
     t0 = time.perf_counter()
-    tenant_id = _resolve_tenant(request, req.tenant_id)
     with pooled_conn() as conn:
-        conversation = _request_conversation(conn, tenant_id)
-        turn = conversation.retrieve_and_assemble(req.query, top_k=req.top_k, tenant_id=tenant_id)
+        conversation = _request_conversation(conn)
+        turn = conversation.retrieve_and_assemble(req.query, top_k=req.top_k)
     latency_ms = (time.perf_counter() - t0) * 1000
     return {
         "query": req.query,
@@ -1220,10 +1156,9 @@ def assemble(request: Request, req: SearchRequest) -> dict:
 @v1_router.post("/turn")
 @limiter.limit(_config.api_rate_limit)
 def turn(request: Request, req: TurnRequest) -> TurnResponse:
-    tenant_id = _resolve_tenant(request, req.tenant_id)
 
     with pooled_conn() as conn:
-        conversation = _request_conversation(conn, tenant_id)
+        conversation = _request_conversation(conn)
         stubs = []
         for cid in req.retrieved_chunk_ids:
             row = conn.execute(
@@ -1233,8 +1168,8 @@ def turn(request: Request, req: TurnRequest) -> TurnResponse:
                    FROM chunk c
                    JOIN room r ON r.room_id = c.room_id
                    LEFT JOIN locus l ON l.locus_id = c.locus_id
-                   WHERE c.chunk_id = ? AND c.valid_to IS NULL AND c.tenant_id = ?""",
-                (cid, tenant_id),
+                   WHERE c.chunk_id = ? AND c.valid_to IS NULL""",
+                (cid,),
             ).fetchone()
             if row:
                 stubs.append(
@@ -1258,7 +1193,6 @@ def turn(request: Request, req: TurnRequest) -> TurnResponse:
                 assistant_msg=req.assistant_msg,
                 retrieved_chunks=stubs,
                 room_name=req.room,
-                tenant_id=tenant_id,
                 session_id=req.session_id,
             )
         except (SessionNotFoundError, SessionStateError, SessionValidationError) as exc:
@@ -1268,8 +1202,8 @@ def turn(request: Request, req: TurnRequest) -> TurnResponse:
         session_turn_count = None
         if req.session_id is not None:
             row = conn.execute(
-                "SELECT turn_count FROM agent_session WHERE session_id = ? AND tenant_id = ?",
-                (req.session_id, tenant_id),
+                "SELECT turn_count FROM agent_session WHERE session_id = ?",
+                (req.session_id,),
             ).fetchone()
             session_turn_count = int(row[0]) if row else None
         request_id = getattr(request.state, "request_id", "unknown")
@@ -1280,7 +1214,7 @@ def turn(request: Request, req: TurnRequest) -> TurnResponse:
             resource_type="chunk",
             resource_id=user_id,
             action="turn",
-            metadata_json=json.dumps({"room": req.room, "tenant_id": tenant_id}),
+            metadata_json=json.dumps({"room": req.room}),
             client_ip=get_remote_address(request),
             request_id=request_id,
         )
@@ -1302,14 +1236,12 @@ def turn(request: Request, req: TurnRequest) -> TurnResponse:
 @limiter.limit(_config.api_rate_limit)
 def create_session(request: Request, req: SessionCreateRequest) -> SessionResponse:
     """Open an agent session: the working context an agent resumes after restart."""
-    tenant_id = _resolve_tenant(request, req.tenant_id)
     try:
         with pooled_conn() as conn:
             store = _session_store(conn)
             session = store.create(
                 agent_id=req.agent_id,
                 user_id=req.user_id,
-                tenant_id=tenant_id,
                 title=req.title,
                 room=req.room,
                 ttl_days=req.ttl_days,
@@ -1327,7 +1259,6 @@ def create_session(request: Request, req: SessionCreateRequest) -> SessionRespon
                     {
                         "session_id": session.session_id,
                         "agent_id": req.agent_id,
-                        "tenant_id": tenant_id,
                     }
                 ),
                 client_ip=get_remote_address(request),
@@ -1348,17 +1279,14 @@ def list_sessions(
     status: str | None = "active",
     user_id: str | None = None,
     limit: int = Query(100, ge=1, le=MAX_LIST_LIMIT),
-    tenant_id: str = "default",
 ) -> SessionListResponse:
-    """List sessions in the caller's tenant, freshest first."""
-    resolved = _resolve_tenant(request, tenant_id)
+    """List sessions, freshest first."""
     try:
         with pooled_conn() as conn:
             store = _session_store(conn)
             sessions = store.list_sessions(
                 agent_id=agent_id,
                 status=status,
-                tenant_id=resolved,
                 user_id=user_id,
                 limit=limit,
             )
@@ -1380,7 +1308,6 @@ def sweep_sessions(request: Request, req: SessionSweepRequest = _DEFAULT_SWEEP_R
     The same sweep the sleep cycle runs on its daily pass; exposed here so an
     operator (or a test) can run it deterministically instead of waiting.
     """
-    tenant_id = _resolve_tenant(request, req.tenant_id)
     with pooled_conn() as conn:
         store = _session_store(conn)
         swept = store.sweep_expired()
@@ -1391,7 +1318,7 @@ def sweep_sessions(request: Request, req: SessionSweepRequest = _DEFAULT_SWEEP_R
             resource_type="agent_session",
             resource_id=None,
             action="sweep",
-            metadata_json=json.dumps({"swept": swept, "tenant_id": tenant_id}),
+            metadata_json=json.dumps({"swept": swept}),
             client_ip=get_remote_address(request),
             request_id=getattr(request.state, "request_id", "unknown"),
         )
@@ -1400,12 +1327,11 @@ def sweep_sessions(request: Request, req: SessionSweepRequest = _DEFAULT_SWEEP_R
 
 @v1_router.get("/sessions/{session_id}")
 @limiter.limit(_config.api_rate_limit)
-def get_session(request: Request, session_id: str, tenant_id: str = "default") -> SessionResponse:
-    """Return one session header in the caller's tenant."""
-    resolved = _resolve_tenant(request, tenant_id)
+def get_session(request: Request, session_id: str) -> SessionResponse:
+    """Return one session header."""
     try:
         with pooled_conn() as conn:
-            session = _session_store(conn).get(session_id, tenant_id=resolved)
+            session = _session_store(conn).get(session_id)
     except HTTPException:
         raise
     except Exception as exc:
@@ -1419,7 +1345,6 @@ def restore_session(
     request: Request,
     session_id: str,
     turns: int | None = Query(None, ge=0, le=MAX_WINDOW_TURNS),
-    tenant_id: str = "default",
 ) -> SessionRestoreResponse:
     """Resume a session: header + bounded recent window + summary + state.
 
@@ -1427,10 +1352,9 @@ def restore_session(
     are read from the palace in the same call, so one round trip is enough to
     rebuild a prompt; deeper history stays in the palace for hybrid retrieval.
     """
-    resolved = _resolve_tenant(request, tenant_id)
     try:
         with pooled_conn() as conn:
-            payload = _session_store(conn).restore(session_id, turns=turns, tenant_id=resolved)
+            payload = _session_store(conn).restore(session_id, turns=turns)
     except HTTPException:
         raise
     except Exception as exc:
@@ -1463,14 +1387,13 @@ def append_session_turn(
     The message body must already be in the palace (``chunk_id``); the session
     stores the ordering, role, and reference, never a copy of the text.
     """
-    tenant_id = _resolve_tenant(request, req.tenant_id)
     try:
         with pooled_conn() as conn:
             store = _session_store(conn)
             turn_number = store.append_turn(
-                session_id, role=req.role, chunk_id=req.chunk_id, tenant_id=tenant_id
+                session_id, role=req.role, chunk_id=req.chunk_id
             )
-            session = store.get(session_id, tenant_id=tenant_id)
+            session = store.get(session_id)
             log_audit_event(
                 conn=conn,
                 event_type="session_turn_appended",
@@ -1507,7 +1430,6 @@ def checkpoint_session(
     request: Request, session_id: str, req: SessionCheckpointRequest
 ) -> SessionResponse:
     """Persist a session's working context: state blob, summary, TFC snapshot."""
-    tenant_id = _resolve_tenant(request, req.tenant_id)
     try:
         with pooled_conn() as conn:
             session = _session_store(conn).checkpoint(
@@ -1516,7 +1438,6 @@ def checkpoint_session(
                 summary=req.summary,
                 tfc=req.tfc,
                 renew_ttl_days=req.renew_ttl_days,
-                tenant_id=tenant_id,
             )
             log_audit_event(
                 conn=conn,
@@ -1545,12 +1466,11 @@ def checkpoint_session(
 
 @v1_router.post("/sessions/{session_id}/close")
 @limiter.limit(_config.api_rate_limit)
-def close_session(request: Request, session_id: str, tenant_id: str = "default") -> SessionResponse:
+def close_session(request: Request, session_id: str) -> SessionResponse:
     """Close a session (terminal until reopened)."""
-    resolved = _resolve_tenant(request, tenant_id)
     try:
         with pooled_conn() as conn:
-            session = _session_store(conn).close(session_id, tenant_id=resolved)
+            session = _session_store(conn).close(session_id)
     except HTTPException:
         raise
     except Exception as exc:
@@ -1564,11 +1484,10 @@ def reopen_session(
     request: Request, session_id: str, req: SessionReopenRequest = _DEFAULT_REOPEN_REQUEST
 ) -> SessionResponse:
     """Return a closed/expired session to active with a fresh horizon."""
-    tenant_id = _resolve_tenant(request, req.tenant_id)
     try:
         with pooled_conn() as conn:
             session = _session_store(conn).reopen(
-                session_id, ttl_days=req.ttl_days, tenant_id=tenant_id
+                session_id, ttl_days=req.ttl_days
             )
     except HTTPException:
         raise
@@ -1579,7 +1498,7 @@ def reopen_session(
 
 @v1_router.post("/sessions/{session_id}/consolidate")
 @limiter.limit(_config.api_rate_limit)
-def consolidate_session(request: Request, session_id: str, tenant_id: str = "default") -> dict:
+def consolidate_session(request: Request, session_id: str) -> dict:
     """Learn from one session's own feedback and persist the V(m) weights.
 
     The targeted-learning counterpart of ``/summarize``: it replays the
@@ -1591,11 +1510,10 @@ def consolidate_session(request: Request, session_id: str, tenant_id: str = "def
     It does not merge chunks, generate narratives, or decay anything; that work
     belongs to the idle-time consolidation pass.
     """
-    resolved = _resolve_tenant(request, tenant_id)
     try:
         with pooled_conn() as conn:
-            session = _session_store(conn).get(session_id, tenant_id=resolved)
-            conversation = _request_conversation(conn, resolved)
+            session = _session_store(conn).get(session_id)
+            conversation = _request_conversation(conn)
             conversation.user_id = session.user_id
             weights = conversation.consolidate_session(session_id)
     except HTTPException:
@@ -1620,7 +1538,6 @@ def summarize_session(
     left to quote). Excerpts only: no text is generated and no conclusion is
     claimed.
     """
-    tenant_id = _resolve_tenant(request, req.tenant_id)
     try:
         with pooled_conn() as conn:
             embedder = _state.get("embedder") if req.semantic else None
@@ -1631,9 +1548,8 @@ def summarize_session(
                 focus_query=req.query,
                 digest_chars=req.digest_chars,
                 renew_ttl_days=req.renew_ttl_days,
-                tenant_id=tenant_id,
             )
-            summary = store.get(session_id, tenant_id=tenant_id).summary
+            summary = store.get(session_id).summary
             log_audit_event(
                 conn=conn,
                 event_type="session_summarized",
@@ -1727,7 +1643,6 @@ def dashboard_data(request: Request) -> DashboardDataResponse:
 
 def _dashboard_data_impl(request: Request, conn: sqlite3.Connection) -> DashboardDataResponse:
     config = _get_config()
-    tenant_id = _resolve_tenant(request)
 
     rooms = conn.execute(
         """
@@ -1736,40 +1651,35 @@ def _dashboard_data_impl(request: Request, conn: sqlite3.Connection) -> Dashboar
             COUNT(DISTINCT l.locus_id) AS loci,
             COUNT(DISTINCT c.chunk_id) AS active_chunks
         FROM room r
-        LEFT JOIN locus l ON l.room_id = r.room_id AND l.tenant_id = ?
+        LEFT JOIN locus l ON l.room_id = r.room_id
         LEFT JOIN chunk c
             ON c.room_id = r.room_id
-            AND c.tenant_id = ?
             AND c.valid_to IS NULL
-        WHERE r.tenant_id = ?
         GROUP BY r.room_id
         HAVING COUNT(DISTINCT c.chunk_id) > 0
         ORDER BY active_chunks DESC, r.name ASC
-        """,
-        (tenant_id, tenant_id, tenant_id),
+        """
     ).fetchall()
 
     active_chunks = conn.execute(
-        "SELECT COUNT(*) FROM chunk WHERE valid_to IS NULL AND tenant_id = ?", (tenant_id,)
+        "SELECT COUNT(*) FROM chunk WHERE valid_to IS NULL"
     ).fetchone()[0]
     released_chunks = conn.execute(
-        "SELECT COUNT(*) FROM chunk WHERE valid_to IS NOT NULL AND optical_level = 2 AND tenant_id = ?",
-        (tenant_id,),
+        "SELECT COUNT(*) FROM chunk WHERE valid_to IS NOT NULL AND optical_level = 2"
     ).fetchone()[0]
     room_count = conn.execute(
-        "SELECT COUNT(*) FROM room WHERE tenant_id = ?", (tenant_id,)
+        "SELECT COUNT(*) FROM room"
     ).fetchone()[0]
     locus_count = conn.execute(
-        "SELECT COUNT(*) FROM locus WHERE tenant_id = ?", (tenant_id,)
+        "SELECT COUNT(*) FROM locus"
     ).fetchone()[0]
     resolution_rows = conn.execute(
         """
         SELECT resolution, COUNT(*) AS chunks
         FROM chunk
-        WHERE valid_to IS NULL AND tenant_id = ?
+        WHERE valid_to IS NULL
         GROUP BY resolution
-        """,
-        (tenant_id,),
+        """
     ).fetchall()
     resolution_counts = {stage: 0 for stage in ("FP32", "FP16", "INT8", "BINARY")}
     for row in resolution_rows:
@@ -1783,9 +1693,8 @@ def _dashboard_data_impl(request: Request, conn: sqlite3.Connection) -> Dashboar
             COUNT(*) AS total_feedback,
             SUM(CASE WHEN positive = 1 THEN 1 ELSE 0 END) AS positive_feedback
         FROM feedback_log
-        WHERE created_at >= unixepoch('now', '-7 days') AND tenant_id = ?
-        """,
-        (tenant_id,),
+        WHERE created_at >= unixepoch('now', '-7 days')
+        """
     ).fetchone()
     feedback_total = feedback_stats["total_feedback"] or 0
     feedback_positive = feedback_stats["positive_feedback"] or 0
@@ -1807,11 +1716,10 @@ def _dashboard_data_impl(request: Request, conn: sqlite3.Connection) -> Dashboar
     scheduler_running = _scheduler_running()
     backup_scheduler = _state.get("backup_scheduler")
     backup_running = bool(getattr(backup_scheduler, "running", False))
-    tfc = _get_tfc(tenant_id)
+    tfc = _get_tfc()
 
     return DashboardDataResponse(
         measured_at=int(time.time()),
-        tenant_id=tenant_id,
         runtime=DashboardRuntime(
             version=__version__,
             node_name=config.device_name,
@@ -1826,7 +1734,6 @@ def _dashboard_data_impl(request: Request, conn: sqlite3.Connection) -> Dashboar
             backup_running=backup_running,
             telemetry_export_enabled=bool(os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING")),
             api_auth_enabled=bool(_config.api_key),
-            encryption_mode=config.database_encryption_mode,
         ),
         palace=DashboardPalace(
             active_chunks=active_chunks,
@@ -1921,7 +1828,6 @@ def metrics() -> dict:
             "telemetry_export_enabled": bool(
                 os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING")
             ),
-            "encryption_mode": config.database_encryption_mode,
             "api_auth_enabled": bool(_config.api_key),
             "process_peak_rss_mb": _process_peak_rss_mb(),
         },
@@ -2069,7 +1975,7 @@ def aml_search(request: Request, payload: dict) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     with pooled_conn() as conn:
-        pipeline = _request_pipeline(conn, "default")
+        pipeline = _request_pipeline(conn)
         records = AmlReader(pipeline, parsed.room_key).search(parsed)
         request_id = getattr(request.state, "request_id", "unknown")
         log_audit_event(

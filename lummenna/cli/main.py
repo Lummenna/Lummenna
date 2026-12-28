@@ -19,9 +19,8 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
-from lummenna.brand.errors import LicenseRequiredError, ModelNotAvailableError
+from lummenna.brand.errors import ModelNotAvailableError
 from lummenna.cli.models import model_app
-from lummenna.compliance.safety_forgetting import get_recent_audit_events
 from lummenna.config import DeviceProfile, LummennaConfig
 from lummenna.controller import TwinForceController
 from lummenna.data.schema import ensure_schema, get_connection
@@ -37,33 +36,15 @@ app = typer.Typer(name="lummenna", help="Twin-force memory and context framework
 memory_app = typer.Typer(name="memory", help="Memory operations")
 palace_app = typer.Typer(name="palace", help="Palace topology operations")
 tfc_app = typer.Typer(name="tfc", help="Twin-Force Controller operations")
-compliance_app = typer.Typer(name="compliance", help="Compliance operations")
 daemon_app = typer.Typer(name="daemon", help="Background scheduler")
-p2p_app = typer.Typer(name="p2p", help="P2P memory sharing")
 session_app = typer.Typer(name="session", help="Agent session operations")
 
 app.add_typer(memory_app)
 app.add_typer(palace_app)
 app.add_typer(tfc_app)
-app.add_typer(compliance_app)
 app.add_typer(model_app)
 app.add_typer(daemon_app)
-app.add_typer(p2p_app)
 app.add_typer(session_app)
-
-
-def _assert_pro_or_exit(feature: str, config: "LummennaConfig | None" = None) -> None:
-    """Gate a Pro-only CLI command, exiting cleanly (no traceback) if unlicensed.
-
-    Mirrors ``LummennaConfig.assert_licensed`` but renders a friendly Rich message
-    and a non-zero exit code instead of surfacing a stack trace to the user.
-    """
-    cfg = config if config is not None else LummennaConfig()
-    try:
-        cfg.assert_licensed(feature)
-    except LicenseRequiredError as exc:
-        console.print(f"[bold red]{exc}[/bold red]")
-        raise typer.Exit(2) from exc
 
 
 def _validate_device(device: str) -> DeviceProfile:
@@ -501,84 +482,6 @@ def tfc_set(
     tfc_show()
 
 
-@compliance_app.command(name="audit")
-def compliance_audit(n: int = typer.Option(10, "--n")):
-    """Show last N compliance events from the SQLite audit log."""
-    import datetime
-    import json as _json
-
-    # Pro gate: audit-trail export is a commercial compliance feature.
-    # Basic regex PII detection on write stays free (Community).
-    _assert_pro_or_exit("compliance")
-
-    events = get_recent_audit_events(n)
-    if not events:
-        console.print("[yellow]No compliance events found.[/yellow]")
-        return
-    table = Table(title="Compliance Audit Log")
-    table.add_column("Timestamp", style="cyan")
-    table.add_column("Event", style="magenta")
-    table.add_column("Action", style="blue")
-    table.add_column("Resource", style="green")
-    table.add_column("Detail", style="yellow")
-    for ev in events:
-        ts = ev.get("created_at")
-        ts_str = (
-            datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc).isoformat()
-            if isinstance(ts, int | float)
-            else str(ts or "")
-        )
-        detail = ""
-        raw_meta = ev.get("metadata_json")
-        if raw_meta:
-            try:
-                meta = _json.loads(raw_meta)
-                detail = meta.get("reason") or _json.dumps(meta)[:60]
-            except (ValueError, TypeError):
-                detail = str(raw_meta)[:60]
-        resource = f"{ev.get('resource_type') or ''}:{ev.get('resource_id') or ''}"
-        table.add_row(
-            ts_str, str(ev.get("event_type") or ""), str(ev.get("action") or ""), resource, detail
-        )
-    console.print(table)
-
-
-@compliance_app.command(name="forget")
-def compliance_forget(
-    chunk_id: int = typer.Argument(..., help="Chunk ID to permanently forget"),
-    reason: str = typer.Option(..., "--reason", help="Reason recorded in the audit log"),
-    yes: bool = typer.Option(False, "--yes", help="Skip the confirmation prompt"),
-):
-    """Permanently forget a chunk (right-to-be-forgotten).
-
-    Writes an audit event, removes the chunk from the FTS index, purges its
-    provenance chain, and overwrites its content with ``[REDACTED]``.
-    """
-    from lummenna.compliance.safety_forgetting import safety_forget_chunk
-
-    config = LummennaConfig()
-    # Pro gate: right-to-be-forgotten (RTBF) is a commercial compliance feature.
-    _assert_pro_or_exit("compliance", config)
-    conn = get_connection(config)
-    try:
-        row = conn.execute(
-            "SELECT chunk_id, valid_to FROM chunk WHERE chunk_id = ?", (chunk_id,)
-        ).fetchone()
-        if row is None:
-            console.print(f"[red]Chunk {chunk_id} does not exist.[/red]")
-            raise typer.Exit(1)
-        if not yes and not typer.confirm(
-            f"Permanently forget chunk {chunk_id}? This cannot be undone."
-        ):
-            console.print("[yellow]Aborted.[/yellow]")
-            raise typer.Exit(0)
-        safety_forget_chunk(conn, chunk_id, reason)
-        conn.commit()
-        console.print(f"[bold green]Chunk {chunk_id} forgotten (reason: {reason}).[/bold green]")
-    finally:
-        conn.close()
-
-
 @daemon_app.command(name="start")
 def daemon_start():
     """Start the SleepScheduler daemon in the foreground."""
@@ -642,60 +545,6 @@ def daemon_status():
         except (ValueError, FileNotFoundError):
             pass
     console.print("[yellow]Daemon is not running.[/yellow]")
-
-
-@p2p_app.command(name="share")
-def p2p_share(
-    room: str = typer.Option(..., "--room", "-r"),
-    ttl: int = typer.Option(24, "--ttl"),
-):
-    """Share a room to discovered peers (requires LUMMENNA_SOVEREIGN=false)."""
-    from lummenna.p2p.beam import BeamNode
-
-    config = LummennaConfig()
-    node = BeamNode(config)
-
-    async def _share():
-        await node.start()
-        try:
-            await node.share_room(room, ttl)
-            await asyncio.sleep(0.5)
-        finally:
-            await node.stop()
-
-    asyncio.run(_share())
-    console.print(f"[bold green]Shared room '{room}' with {len(node.peers)} peer(s)[/bold green]")
-
-
-@p2p_app.command(name="discover")
-def p2p_discover(
-    timeout: int = typer.Option(3, "--timeout", "-t"),
-):
-    """Discover peers on the local network."""
-    from lummenna.p2p.beam import BeamNode
-
-    config = LummennaConfig()
-    node = BeamNode(config)
-
-    async def _discover():
-        await node.start()
-        try:
-            await asyncio.sleep(timeout)
-            return list(node.peers.items())
-        finally:
-            await node.stop()
-
-    peers = asyncio.run(_discover())
-    if not peers:
-        console.print("[yellow]No beam peers discovered.[/yellow]")
-        return
-    table = Table(title="Discovered Beam Peers")
-    table.add_column("Name", style="magenta")
-    table.add_column("Address", style="green")
-    table.add_column("Port", justify="right")
-    for name, (host, port) in peers:
-        table.add_row(name, host, str(port))
-    console.print(table)
 
 
 # ---------------------------------------------------------------------------

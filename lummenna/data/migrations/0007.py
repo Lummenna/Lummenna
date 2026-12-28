@@ -13,8 +13,7 @@ bit-identical.
 
 The DDL is imported from ``lummenna.sessions`` rather than restated here so
 the migrated schema and the schema the store creates on a fresh database
-cannot drift apart (precedent: migration 0006 importing
-``create_nonce_table`` from ``lummenna.p2p.replay``). Every statement is
+cannot drift apart. Every statement is
 idempotent by construction, so re-running this migration is a no-op.
 
 Design authority: docs/design/ADR-0002-agent-session-persistence.md.

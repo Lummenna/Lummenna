@@ -1087,7 +1087,6 @@ def _dashboard_metrics(state: LummennaAppState) -> dict:
         "runtime": {
             "sovereign_mode": state.config.sovereign,
             "backup_enabled": state.config.backup_enabled,
-            "encryption_mode": state.config.database_encryption_mode,
             "edition": state.config.edition,
         },
         "design_properties": {

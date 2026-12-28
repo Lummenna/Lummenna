@@ -22,7 +22,7 @@ Three contract details drive the design:
    exists to serve.
 
 2. **Dedup is a correctness hazard under isolation.** :func:`~lummenna.force.mnemonic.store.store_memory`
-   deduplicates on ``(content_hash, tenant_id)`` and returns the existing id,
+   deduplicates on ``content_hash`` and returns the existing id,
    so the same text stored under two different samples would collapse into one
    chunk owned by whichever sample stored it first — a cross-sample leak the
    rules forbid. This module therefore writes through a store path whose dedup
@@ -349,7 +349,7 @@ class AmlWriter:
     """Writes AML Add requests into the palace, scoped to one room per sample.
 
     Why not call :func:`~lummenna.force.mnemonic.store.store_memory` directly:
-    that function deduplicates globally on ``(content_hash, tenant_id)``.
+    that function deduplicates globally on ``content_hash``.
     Under AML, two *different* samples routinely contain the same text (a
     repeated user message, a shared preamble). Collapsing them would give one
     sample retrieval results drawn from another sample's memory — a rules
@@ -565,8 +565,7 @@ class AmlReader:
 
     Uses ``SearchPipeline`` unmodified so the retrieval that scores here is the
     retrieval a user gets, not a benchmark-shaped shortcut. The pipeline is not
-    tenant-scoped — that would require the Pro ``multi_tenant`` entitlement and
-    would tax participation in an open benchmark — so the sample restriction is
+    tenant-scoped — so the sample restriction is
     applied as a room-scoped candidate filter, which is the isolation contract
     AML actually requires.
     """

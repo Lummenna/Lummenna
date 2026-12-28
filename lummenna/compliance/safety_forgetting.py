@@ -114,22 +114,6 @@ def apply_pii_strategy(
     return content
 
 
-def safety_forget_chunk(conn: sqlite3.Connection, chunk_id: int, reason: str) -> None:
-    """
-    Immediate deletion with provenance-chain clearance.
-    Write-ahead audit BEFORE mutation.
-
-    NOTE: This function has been removed from Community edition.
-    Right-to-be-forgotten (RTBF) and audit trail features are not available.
-    Use the community PII redaction (redact mode) instead.
-    """
-    from lummenna.brand.errors import LicenseRequiredError
-
-    raise LicenseRequiredError("compliance (RTBF)")
-
-
-
-
 def _clear_provenance_tree(conn: sqlite3.Connection, chunk_id: int) -> None:
     """Walk provenance parent/child links and anonymise.
 
@@ -149,17 +133,6 @@ def _clear_provenance_tree(conn: sqlite3.Connection, chunk_id: int) -> None:
     for row in child_rows:
         conn.execute("DELETE FROM provenance WHERE provenance_id = ?", (row[0],))
     conn.execute("DELETE FROM provenance WHERE chunk_id = ?", (chunk_id,))
-
-
-def get_recent_audit_events(n: int = 10) -> list[dict]:
-    """Read last N compliance audit events from SQLite audit_log.
-
-    NOTE: This function has been removed from Community edition.
-    Audit trails are a Pro-only feature.
-    """
-    from lummenna.brand.errors import LicenseRequiredError
-
-    raise LicenseRequiredError("compliance")
 
 
 

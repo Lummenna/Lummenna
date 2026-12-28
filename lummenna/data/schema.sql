@@ -7,10 +7,7 @@ PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
 PRAGMA foreign_keys = ON;
 
--- NOTE: room.name is UNIQUE here at schema v1, but migration 0002 adds a
--- tenant_id column and migration 0004 rebuilds this table to make uniqueness
--- tenant-scoped: UNIQUE(name, tenant_id). The global UNIQUE below is therefore
--- only the v1 shape; the effective constraint after migration is composite so
+-- NOTE: room.name is UNIQUE globally. The effective constraint is composite so
 -- two tenants may share a room name. See lummenna/data/migrations/0004.py.
 CREATE TABLE IF NOT EXISTS room (
     room_id     INTEGER PRIMARY KEY,
@@ -52,7 +49,6 @@ CREATE TABLE IF NOT EXISTS chunk (
     access_count    INTEGER DEFAULT 0,
     last_access_at  INTEGER,
     optical_level   INTEGER DEFAULT 0,         -- 0=full, 1=degraded, 2=forgotten
-    encrypted       INTEGER DEFAULT 0,         -- 1=content is Fernet-encrypted
     provenance_root INTEGER REFERENCES provenance(provenance_id)
 );
 
