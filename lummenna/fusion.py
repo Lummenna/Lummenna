@@ -36,17 +36,6 @@ RECENCY_TAU_HOURS = 168.0
 RECENCY_FLOOR = 0.35
 
 
-def _chunk_has_tenant_column(conn: sqlite3.Connection) -> bool:
-    """Return True if the ``chunk`` table has a ``tenant_id`` column.
-
-    Mirrors ``lummenna.force.mnemonic.store._tenant_id_supported`` but is kept
-    local to avoid coupling the fusion layer to the store module. Used so the
-    tenant predicate degrades to a no-op on databases whose schema predates
-    multi-tenant support (migration 0002).
-    """
-    return any(row[1] == "tenant_id" for row in conn.execute("PRAGMA table_info(chunk)").fetchall())
-
-
 @dataclass(config={"arbitrary_types_allowed": True})
 class RetrievedChunk:
     """A fused/reranked retrieval result.
@@ -88,20 +77,9 @@ def fuse_and_rerank(
     graph_hits: list[GraphHit] | None = None,
     enable_frqad: bool | None = None,
     config=None,
-    tenant_id: str = "default",
 ) -> list[RetrievedChunk]:
     """
     Stage 3: Reciprocal Rank Fusion + V(m) + FRQAD rerank + recency boost.
-
-    ``tenant_id`` enforces multi-tenant isolation at the single relational
-    chokepoint below: all channels (lexical, dense, graph) propose candidate
-    chunk ids, but every candidate is materialised from the ``chunk`` table by
-    this one query before any content is decrypted or scored. Restricting that
-    query with ``AND c.tenant_id = ?`` drops cross-tenant candidates *before*
-    decryption/scoring, so other tenants' plaintext is never processed in memory
-    (Pro feature ``multi_tenant``). The default tenant
-    and schemas predating tenant support are unrestricted. The default tenant
-    is still an explicit scope; it is not an administrator wildcard.
     """
     k_rrf = K_RRF  # standard RRF constant from Cormack et al. (2009)
     if budget_candidates < 1:
@@ -142,22 +120,10 @@ def fuse_and_rerank(
     # parameters, so the f-strings below cannot inject SQL (bandit B608).
     placeholders = "?," * (len(chunk_ids) - 1) + "?"
 
-    # Multi-tenant isolation at the relational chokepoint: apply the tenant
-    # predicate here so cross-tenant candidates are filtered in SQL before any
-    # content is decrypted/scored below. No-op only for schemas that predate
-    # tenant support; tenant_id is a bound parameter, never interpolated.
-    params: list[object] = list(chunk_ids)
-    tenant_clause = ""
-    if _chunk_has_tenant_column(conn):
-        tenant_clause = " AND c.tenant_id = ?"
-        params.append(tenant_id)
-
     # Only code-controlled fragments are interpolated: `placeholders` is a
-    # generated "?,?,..." string and `tenant_clause` is one of two fixed
-    # literals ("" or " AND c.tenant_id = ?"). All runtime values (chunk ids,
-    # tenant_id) are bound parameters in `params`, so there is no injection
-    # surface. Assembled as one string so the audited-safe suppression sits on
-    # the execute() call line.
+    # generated "?,?,..." string. All runtime values (chunk ids) are bound
+    # parameters in `params`, so there is no injection surface. Assembled as one
+    # string so the audited-safe suppression sits on the execute() call line.
     candidate_sql = (
         f"SELECT c.chunk_id, r.name AS room_name, l.name AS locus_name,"  # nosec B608
         f" c.content, c.vm_score, c.provenance_root,"
@@ -168,11 +134,11 @@ def fuse_and_rerank(
         # restores its recency, exactly as re-walking a palace room does.
         f" (strftime('%s','now') - COALESCE(c.last_access_at, c.created_at)) / 3600.0"
         f"   AS idle_hours,"
-        f" c.resolution, c.encrypted"
+        f" c.resolution"
         f" FROM chunk c"
         f" LEFT JOIN room r ON r.room_id = c.room_id"
         f" LEFT JOIN locus l ON l.locus_id = c.locus_id"
-        f" WHERE c.chunk_id IN ({placeholders}) AND c.valid_to IS NULL{tenant_clause}"
+        f" WHERE c.chunk_id IN ({placeholders}) AND c.valid_to IS NULL"
     )
     rows = conn.execute(candidate_sql, params).fetchall()
 
@@ -204,30 +170,8 @@ def fuse_and_rerank(
             except Exception as exc:
                 logger.debug("vec_chunks_embedding_fetch_failed", error=str(exc))
 
-    # Lazy-load encryption helper once
-    _enc = None
-
     for row in rows:
-        cid, room_name, locus_name, content, vm, prov, age_hours, idle_hours, res, encrypted = row
-        if encrypted:
-            if _enc is None:
-                from lummenna.config import LummennaConfig
-                from lummenna.data.schema import get_encryption
-
-                _enc = get_encryption(config if config is not None else LummennaConfig())
-            if _enc.enabled:
-                try:
-                    content = _enc.decrypt(content)
-                except Exception as exc:
-                    # Wrong or rotated key: never leak the raw Fernet token
-                    # and never crash the whole search for one bad chunk.
-                    logger.warning("chunk_decrypt_failed", chunk_id=cid, error=str(exc))
-                    content = "[DECRYPTION FAILED — check LUMMENNA_ENCRYPTION_KEY]"
-            else:
-                # Chunk was written with encryption but no key is configured
-                # now: do not leak the raw ciphertext token as if it were text.
-                logger.warning("chunk_encrypted_but_no_key", chunk_id=cid)
-                content = "[ENCRYPTED — set LUMMENNA_ENCRYPTION_KEY to read]"
+        cid, room_name, locus_name, content, vm, prov, age_hours, idle_hours = row
         # Goal bonus
         goal_bonus = 1.0 + (
             0.2 if any(kw.lower() in (content or "").lower() for kw in goal_tree_keywords) else 0.0
@@ -243,7 +187,7 @@ def fuse_and_rerank(
                     if use_frqad:
                         from lummenna.sovereign.frqad import compute_frqad
 
-                        frqad = compute_frqad(query_vec, cand_vec, res or "FP32")
+                        frqad = compute_frqad(query_vec, cand_vec, "FP32")
                         frqad_sim = 1.0 - (frqad / (np.pi / 2))
                     else:
                         from scipy.spatial.distance import cosine

@@ -16,7 +16,7 @@ from lummenna.epistemic import EpistemicTracker
 from lummenna.force.contextual.assembly import assemble_context
 from lummenna.force.contextual.embed import get_embedder
 from lummenna.force.mnemonic.retrieval_graph import GraphChannel
-from lummenna.force.mnemonic.store import _tenant_id_supported, store_memory
+from lummenna.force.mnemonic.store import store_memory
 from lummenna.force.mnemonic.user_profile import get_profile, update_vm_weights
 from lummenna.force.mnemonic.value_model import DEFAULT_WEIGHTS, learn_weights_from_feedback
 from lummenna.fusion import RetrievedChunk
@@ -75,14 +75,12 @@ class ConversationMemory:
         tfc: TwinForceController | None = None,
         embedder=None,
         user_id: str = "default",
-        tenant_id: str = "default",
     ) -> None:
         self.config = config or LummennaConfig()
         self.conn = conn or get_connection(self.config)
         self.tfc = tfc or TwinForceController()
         self._own_conn = conn is None
         self.user_id = user_id
-        self.tenant_id = tenant_id
 
         if embedder is not None:
             self.embedder = embedder
@@ -122,13 +120,12 @@ class ConversationMemory:
 
         Built on demand: the store holds no channels and no embedder, so
         construction is a few allocations rather than a connection-level setup
-        cost. It shares this instance's config (and therefore its
-        ``multi_tenant`` entitlement check) and connection.
+        cost. It shares this instance's config and connection.
         """
         return AgentSessionStore(self.conn, config=self.config)
 
     def _record_session_turn(
-        self, session_id: str, chunk_id: int | None, role: str, tenant_id: str
+        self, session_id: str, chunk_id: int | None, role: str
     ) -> int | None:
         """Record one message-level turn in a session, if a chunk was written.
 
@@ -144,7 +141,7 @@ class ConversationMemory:
         if chunk_id is None:
             return None
         return self.session_store().append_turn(
-            session_id, role=role, chunk_id=chunk_id, tenant_id=tenant_id
+            session_id, role=role, chunk_id=chunk_id
         )
 
     def retrieve_and_assemble(
@@ -153,7 +150,6 @@ class ConversationMemory:
         active_goals: list[str] | None = None,
         system_prompt_override: str | None = None,
         top_k: int = 5,
-        tenant_id: str | None = None,
     ) -> TurnResult:
         """Retrieve memories for *query* and assemble a context window.
 
@@ -163,14 +159,12 @@ class ConversationMemory:
                 If omitted, the persistent :attr:`goals` tree is queried.
             system_prompt_override: Replace the default palace system prompt.
             top_k: Max memories to retrieve.
-            tenant_id: Optional tenant override for this request.
 
         Returns:
             :class:`TurnResult` containing assembled prompt and raw chunks.
         """
         goals = active_goals if active_goals is not None else self.goals.active_path_keywords()
-        active_tenant = tenant_id if tenant_id is not None else self.tenant_id
-        results = self.pipeline.execute(query, goal_tree_keywords=goals, tenant_id=active_tenant)
+        results = self.pipeline.execute(query, goal_tree_keywords=goals)
         top = results[:top_k]
 
         if not top:
@@ -202,7 +196,6 @@ class ConversationMemory:
         assistant_msg: str,
         retrieved_chunks: list[RetrievedChunk] | None = None,
         room_name: str = "conversations",
-        tenant_id: str | None = None,
         session_id: str | None = None,
     ) -> tuple[int | None, int | None]:
         """Store a conversation turn and log implicit feedback.
@@ -213,7 +206,6 @@ class ConversationMemory:
             retrieved_chunks: Chunks that were injected into the prompt for this
                 turn. Implicit positive feedback is logged for each.
             room_name: Room to store the turn in. Defaults to ``conversations``.
-            tenant_id: Optional tenant override for this turn.
             session_id: Optional agent session to record this turn in
                 (:mod:`lummenna.sessions`). When given, the session must be
                 ``active``: it is validated *before* the messages are stored,
@@ -223,9 +215,8 @@ class ConversationMemory:
         Returns:
             Tuple of ``(user_chunk_id, assistant_chunk_id)``.
         """
-        active_tenant = tenant_id if tenant_id is not None else self.tenant_id
         if session_id is not None:
-            self.session_store().require_active(session_id, tenant_id=active_tenant)
+            self.session_store().require_active(session_id)
 
         # Score both messages with THIS user's learned weights. ``store_memory``
         # is a module-level API with no user scope, so it can only fall back to
@@ -243,7 +234,6 @@ class ConversationMemory:
             source_type="user_input",
             embedding=user_emb,
             config=self.config,
-            tenant_id=active_tenant,
             vm_weights=scoped_weights,
         )
         assistant_chunk_id = store_memory(
@@ -253,14 +243,13 @@ class ConversationMemory:
             source_type="agent_reasoning",
             embedding=assistant_emb,
             config=self.config,
-            tenant_id=active_tenant,
             vm_weights=scoped_weights,
         )
 
         if session_id is not None:
-            self._record_session_turn(session_id, user_chunk_id, "user", active_tenant)
+            self._record_session_turn(session_id, user_chunk_id, "user")
             assistant_turn = self._record_session_turn(
-                session_id, assistant_chunk_id, "assistant", active_tenant
+                session_id, assistant_chunk_id, "assistant"
             )
             self._last_session_turn_number = assistant_turn
 
@@ -270,7 +259,6 @@ class ConversationMemory:
                 self._log_implicit_feedback(
                     rc.chunk_id,
                     positive=True,
-                    tenant_id=active_tenant,
                     session_id=session_id,
                     turn_id=turn_number,
                 )
@@ -296,7 +284,6 @@ class ConversationMemory:
         was_useful: bool,
         user_id: str | None = None,
         feedback_type: str = "explicit",
-        tenant_id: str | None = None,
         session_id: str | None = None,
         turn_id: int | None = None,
     ) -> None:
@@ -307,7 +294,6 @@ class ConversationMemory:
             was_useful: ``True`` for positive, ``False`` for negative.
             user_id: Multi-tenancy identifier. Defaults to :attr:`user_id`.
             feedback_type: ``explicit``, ``implicit``, or ``repair``.
-            tenant_id: Optional tenant override for this feedback event.
             session_id: Optional agent session the rating belongs to.
             turn_id: Optional turn number within that session.
         """
@@ -317,7 +303,6 @@ class ConversationMemory:
             1 if was_useful else 0,
             uid,
             feedback_type,
-            tenant_id=tenant_id,
             session_id=session_id,
             turn_id=turn_id,
         )
@@ -336,7 +321,6 @@ class ConversationMemory:
         self,
         chunk_id: int,
         positive: bool = True,
-        tenant_id: str | None = None,
         session_id: str | None = None,
         turn_id: int | None = None,
     ) -> None:
@@ -346,7 +330,6 @@ class ConversationMemory:
             1 if positive else 0,
             self.user_id,
             "implicit",
-            tenant_id=tenant_id,
             session_id=session_id,
             turn_id=turn_id,
         )
@@ -357,7 +340,6 @@ class ConversationMemory:
         positive: int,
         user_id: str,
         feedback_type: str,
-        tenant_id: str | None = None,
         session_id: str | None = None,
         turn_id: int | None = None,
     ) -> None:
@@ -368,34 +350,17 @@ class ConversationMemory:
             positive: 1 for positive, 0 for negative.
             user_id: Principal the feedback belongs to.
             feedback_type: ``explicit``, ``implicit``, or ``repair``.
-            tenant_id: Optional tenant override for this feedback event.
             session_id: Optional agent session the turn belongs to. Written so
                 feedback can be attributed to the session that produced it;
                 a session-consolidation pass then learns from exactly the
                 signals that session generated rather than the whole history.
             turn_id: Optional turn number within the session.
         """
-        tid = tenant_id if tenant_id is not None else self.tenant_id
-        if _tenant_id_supported(self.conn):
-            if tid != "default":
-                self.config.assert_licensed("multi_tenant")
-            owner = self.conn.execute(
-                "SELECT 1 FROM chunk WHERE chunk_id = ? AND tenant_id = ?",
-                (chunk_id, tid),
-            ).fetchone()
-            if owner is None:
-                raise FeedbackLogError("chunk does not belong to the selected tenant")
-            self.conn.execute(
-                """INSERT INTO feedback_log (chunk_id, user_id, positive, feedback_type, created_at, tenant_id, session_id, turn_id)
-                   VALUES (?, ?, ?, ?, unixepoch(), ?, ?, ?)""",
-                (chunk_id, user_id, positive, feedback_type, tid, session_id, turn_id),
-            )
-        else:
-            self.conn.execute(
-                """INSERT INTO feedback_log (chunk_id, user_id, positive, feedback_type, created_at, session_id, turn_id)
-                   VALUES (?, ?, ?, ?, unixepoch(), ?, ?)""",
-                (chunk_id, user_id, positive, feedback_type, session_id, turn_id),
-            )
+        self.conn.execute(
+            """INSERT INTO feedback_log (chunk_id, user_id, positive, feedback_type, created_at, session_id, turn_id)
+               VALUES (?, ?, ?, ?, unixepoch(), ?, ?)""",
+            (chunk_id, user_id, positive, feedback_type, session_id, turn_id),
+        )
         self.conn.commit()
         logger.info(
             "feedback_logged",
