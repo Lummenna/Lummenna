@@ -146,12 +146,6 @@ class LummennaConfig(BaseSettings):
     # connections mostly buy read concurrency up to contention. Clamped to
     # [2, 16] by the pool itself.
     api_db_pool_size: int = 4
-    # Hard cap on active (non-forgotten) chunks per tenant. 0 disables the
-    # quota (default: community/single-tenant behaviour unchanged). When set,
-    # a write that would push a tenant past the cap is rejected with
-    # TenantQuotaError (HTTP 429 at the API boundary), so one noisy tenant
-    # cannot evict every other tenant's memories via L3 memory pressure.
-    tenant_max_active_chunks: int = 0
     allowed_origins: str = "http://localhost:8000,http://localhost:8848"
     request_max_size_bytes: int = 1_048_576
     # Opt-in switch for the Agent Memory Leaderboard (AML) Add/Search
@@ -184,27 +178,6 @@ class LummennaConfig(BaseSettings):
     tfc_step_attention_repair: float = 0.2
     tfc_default_tau: float = 7.0
     tfc_default_resolution: int = 3
-    encryption_key: str | None = None
-    database_encryption_mode: Literal["sqlcipher", "fernet", "none"] = "none"
-    p2p_encryption_key: str | None = None
-    # Where Beam remembers the frame nonces it has already accepted
-    # (LUMMENNA_P2P_REPLAY_STORE). "memory" keeps the set in the process, so a
-    # restart empties it and a frame captured just beforehand can be replayed
-    # once, for whatever is left of its window. "persistent" keeps the set in the
-    # Lummenna database, closing that gap and sharing it across processes; it is
-    # a Pro capability (advanced_p2p) and is validated at BeamNode construction.
-    p2p_replay_store: Literal["memory", "persistent"] = "memory"
-    # Clock skew tolerated between a Beam frame's timestamp and local time
-    # (LUMMENNA_P2P_REPLAY_WINDOW_SECONDS). It is also the exact nonce retention
-    # horizon: past this many seconds a frame fails the timestamp check outright,
-    # so its nonce can be discarded. Widen it only for genuinely skewed clocks —
-    # every extra second is another second a captured frame stays replayable.
-    p2p_replay_window_seconds: int = 30
-    # Ceiling on retained Beam nonces (LUMMENNA_P2P_REPLAY_MAX_ENTRIES). Expiry
-    # bounds the set under normal traffic; this bounds it under flood, when
-    # frames arrive faster than the window retires them. Overflow is evicted
-    # nearest-expiry first and logged at WARNING.
-    p2p_replay_max_entries: int = 100_000
 
     # Off-device database replication (lummenna.ops.backup). This exists for
     # hosted deployments whose local disk is ephemeral; it ships a consistent
@@ -222,11 +195,6 @@ class LummennaConfig(BaseSettings):
     backup_interval_seconds: int = 3600
     # Number of snapshots retained; older blobs are pruned after each upload.
     backup_retention: int = 24
-
-    # Licensing / entitlement (dual-license Pro edition). A signed license key
-    # (LUMMENNA_LICENSE_KEY) unlocks Pro features; absent/invalid → Community.
-    # Validation is fully offline (no phone-home) to preserve sovereignty.
-    license_key: str | None = None
 
     _resolved: bool = PrivateAttr(default=False)
 
@@ -273,20 +241,8 @@ class LummennaConfig(BaseSettings):
 
     @property
     def edition(self) -> str:
-        """Active edition: 'pro' if a valid Pro license is present, else 'community'."""
-        from lummenna.licensing import current_edition
-
-        return current_edition(self)
-
-    def assert_licensed(self, feature: str) -> None:
-        """Raise LicenseRequiredError unless a valid license entitles ``feature``.
-
-        Call this before any Pro-only code path. Mirrors ``assert_sovereign``.
-        See ``lummenna.licensing.PRO_FEATURES`` for valid feature keys.
-        """
-        from lummenna.licensing import assert_licensed
-
-        assert_licensed(feature, self)
+        """Active edition: always 'community' in the Community (AGPL) edition."""
+        return "community"
 
     def model_post_init(self, __context: object) -> None:
         """After field population, apply device-profile defaults."""

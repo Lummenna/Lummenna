@@ -708,13 +708,13 @@ async def lummenna_session_checkpoint(
             except json.JSONDecodeError as exc:
                 return f"[lummenna_session_checkpoint] state_json is not valid JSON: {exc}"
             if not isinstance(decoded, dict):
-                return "[lummenna_session_checkpoint] state_json must decode to a JSON object."
+                return "[lummenna_session_checkpoint] state_json must decode to a " "JSON object."
             parsed_state = decoded
         elif args.state_json is not None:
             # Any other structured shape (a list, a number, a boolean): not an
             # object. Answering explicitly matters — treating it as "absent"
             # would let a bad call look like a successful no-op checkpoint.
-            return "[lummenna_session_checkpoint] state_json must decode to a JSON object."
+            return "[lummenna_session_checkpoint] state_json must decode to a " "JSON object."
         store = AgentSessionStore(state.conn, config=state.config)
         session = store.checkpoint(
             args.session_id,
@@ -1087,7 +1087,6 @@ def _dashboard_metrics(state: LummennaAppState) -> dict:
         "runtime": {
             "sovereign_mode": state.config.sovereign,
             "backup_enabled": state.config.backup_enabled,
-            "encryption_mode": state.config.database_encryption_mode,
             "edition": state.config.edition,
         },
         "design_properties": {

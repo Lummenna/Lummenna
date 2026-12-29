@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # pre-push: refuse to push if ANY commit in the pushed range was not authored
-# AND committed by the Lummenna account. This catches commits created
+# AND committed by a permitted maintainer account. This catches commits created
 # outside this machine (e.g. cherry-picked, merged, or made before the hook
 # was installed) that would otherwise land on origin.
 #
@@ -54,9 +54,8 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
     [ -z "$a_email" ] && continue
     if ! identity_email_allowed "$a_email" \
        || ! identity_committer_email_allowed "$c_email" \
-       || [ "$a_name" != "$ALLOWED_NAME" ]; then
-      commit_sha="$(git log -1 --format='%h' --all --grep='' 2>/dev/null || true)"
-      echo "✗ push blocked: a commit is not authored by the Lummenna account:" >&2
+       || ! identity_name_allowed "$a_name"; then
+      echo "✗ push blocked: a commit is not authored by a permitted maintainer account:" >&2
       echo "    author:    $a_name <$a_email>" >&2
       echo "    committer: <$c_email>" >&2
       violations=$((violations + 1))
@@ -66,7 +65,7 @@ done
 
 if [ "$violations" -ne 0 ]; then
   echo "" >&2
-  echo "This repository requires every pushed commit to be made by Lummenna." >&2
+  echo "This repository requires every pushed commit to be made by a permitted maintainer account." >&2
   echo "Rewrite the offending commits' identity (e.g. git rebase -x or" >&2
   echo "git filter-repo --mailmap) so they are authored by:" >&2
   print_allowed >&2
